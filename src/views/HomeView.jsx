@@ -1,0 +1,374 @@
+import React, { useState, useEffect } from 'react';
+import {
+  ArrowRight,
+  Sparkles,
+  ChevronRight,
+  Gem,
+  Truck,
+  RotateCcw,
+  Headphones,
+} from 'lucide-react';
+import { useShop } from '../context/ShopContext';
+import ProductCard from '../components/ProductCard';
+
+export default function HomeView() {
+  const {
+    categories,
+    products,
+    banners,
+    setActiveCategory,
+  } = useShop();
+
+  const [activeSlide, setActiveSlide] = useState(0);
+
+  // Filter banners dynamically from Database
+  const heroBanners = banners.filter((b) => b.type === 'hero' && b.is_active);
+  const newArrivalsBanner = banners.find((b) => b.type === 'new_arrivals' && b.is_active);
+  const timelessBanner = banners.find((b) => b.type === 'timeless' && b.is_active);
+  const spotlightBanners = banners.filter((b) => b.type === 'spotlight' && b.is_active);
+
+  // Auto-slide for top hero banner
+  useEffect(() => {
+    if (heroBanners.length <= 1) return;
+    const timer = setInterval(() => {
+      setActiveSlide((prev) => (prev + 1) % heroBanners.length);
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [heroBanners.length]);
+
+  const currentHero = heroBanners[activeSlide] || heroBanners[0];
+
+  // Specific product slices
+  const newArrivalsList = products.filter((p) => p.isNew || p.is_new).slice(0, 4);
+  const bestsellersList = products.filter((p) => p.isBestseller || p.is_bestseller).slice(0, 4);
+
+  return (
+    <div className="pb-20 md:pb-16 space-y-6 sm:space-y-10 bg-ivory">
+      {/* 1. TOP HERO BANNER (Full-bleed e-commerce visual banner from Database) */}
+      {currentHero && (
+        <section className="relative w-full overflow-hidden bg-butter/40 border-b border-warm-cream/80">
+          <div className="relative w-full aspect-[4/3] sm:aspect-[16/7] md:aspect-[21/9] max-h-[460px] overflow-hidden select-none">
+            <div
+              onClick={() => setActiveCategory(currentHero.target_category || 'rings')}
+              className="w-full h-full relative cursor-pointer group"
+            >
+              {/* Banner Image from DB */}
+              <img
+                src={currentHero.image}
+                alt={currentHero.title}
+                className="w-full h-full object-cover object-center transition-transform duration-700 group-hover:scale-102"
+              />
+
+              {/* Gradient Overlay for Text Clarity */}
+              <div className="absolute inset-0 bg-gradient-to-r from-[#F7ECD4]/90 via-[#F7ECD4]/40 to-transparent max-w-[70%] sm:max-w-[55%] pointer-events-none" />
+
+              {/* Text and Button Overlay */}
+              <div className="absolute inset-0 flex flex-col justify-center px-4 sm:px-10 z-10 max-w-[65%] sm:max-w-[50%]">
+                {currentHero.badge && (
+                  <span className="inline-flex items-center gap-1 text-[10px] sm:text-xs font-semibold tracking-wider uppercase text-burgundy bg-white/80 px-2.5 py-0.5 rounded-full w-fit mb-1.5 shadow-2xs">
+                    <Sparkles className="w-3 h-3 text-golden" />
+                    {currentHero.badge}
+                  </span>
+                )}
+
+                <h1 className="font-serif text-2xl sm:text-4xl md:text-5xl font-normal text-stone-charcoal leading-[1.1] tracking-tight">
+                  {currentHero.title}
+                </h1>
+
+                {currentHero.subtitle && (
+                  <p className="mt-1 sm:mt-2 text-[11px] sm:text-sm text-rustic/90 line-clamp-2">
+                    {currentHero.subtitle}
+                  </p>
+                )}
+
+                <div className="mt-3 sm:mt-5">
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setActiveCategory(currentHero.target_category || 'rings');
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 sm:px-6 py-2 sm:py-2.5 rounded-full bg-burgundy hover:bg-burgundy-hover text-white text-xs sm:text-sm font-semibold tracking-wide shadow-md transition active:scale-95"
+                  >
+                    <span>{currentHero.cta || 'Shop Now'}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Dots Indicator */}
+            {heroBanners.length > 1 && (
+              <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 bg-black/20 backdrop-blur-xs py-1 px-2.5 rounded-full">
+                {heroBanners.map((_, idx) => (
+                  <button
+                    key={idx}
+                    onClick={() => setActiveSlide(idx)}
+                    className={`h-1.5 rounded-full transition-all ${
+                      activeSlide === idx ? 'w-5 bg-burgundy' : 'w-1.5 bg-white/70'
+                    }`}
+                    aria-label={`Slide ${idx + 1}`}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* 2. UNIQUE LUXURY CATEGORIES SETUP (From Database) */}
+      <section className="px-3 sm:px-6 max-w-7xl mx-auto space-y-3">
+        <div className="flex items-center justify-between px-1">
+          <div>
+            <h2 className="font-serif text-lg sm:text-2xl font-bold text-stone-charcoal">
+              Curated Categories
+            </h2>
+            <p className="text-[11px] text-rustic">Discover handcrafted designs for every moment</p>
+          </div>
+          <button
+            onClick={() => setActiveCategory('rings')}
+            className="text-xs font-semibold text-burgundy hover:underline flex items-center gap-0.5"
+          >
+            <span>View All</span>
+            <ChevronRight className="w-3 h-3" />
+          </button>
+        </div>
+
+        {/* Unique Architectural Arch-Card Grid */}
+        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5 sm:gap-4">
+          {categories.map((cat) => (
+            <div
+              key={cat.id}
+              onClick={() => setActiveCategory(cat.id)}
+              className="group cursor-pointer flex flex-col items-center bg-white rounded-2xl p-2 border border-warm-cream/80 hover:border-burgundy/60 shadow-soft hover:shadow-card transition-all"
+            >
+              {/* Product Visual */}
+              <div className="aspect-[4/5] w-full rounded-xl overflow-hidden bg-[#FAF6F0] mb-2 flex items-center justify-center">
+                <img
+                  src={cat.image}
+                  alt={cat.name}
+                  className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-108"
+                />
+              </div>
+
+              {/* Title & Tag */}
+              <h3 className="font-serif text-xs sm:text-sm font-bold text-stone-charcoal group-hover:text-burgundy transition truncate w-full text-center">
+                {cat.name}
+              </h3>
+              <span className="text-[10px] text-rustic block">
+                {cat.item_count || cat.itemCount || 30} Designs
+              </span>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 3. PROMOTIONAL BANNER BELOW CATEGORIES (From Database) */}
+      {timelessBanner && (
+        <section className="px-3 sm:px-6 max-w-7xl mx-auto">
+          <div
+            onClick={() => setActiveCategory(timelessBanner.target_category || 'collections')}
+            className="relative w-full rounded-2xl sm:rounded-3xl overflow-hidden cursor-pointer shadow-card group aspect-[16/6] sm:aspect-[21/6]"
+          >
+            <img
+              src={timelessBanner.image}
+              alt={timelessBanner.title}
+              className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-102"
+            />
+            <div className="absolute inset-0 bg-gradient-to-r from-oxblood/90 via-oxblood/50 to-transparent flex items-center p-4 sm:p-8">
+              <div className="max-w-[70%] sm:max-w-[45%] text-white space-y-1 sm:space-y-2">
+                {timelessBanner.badge && (
+                  <span className="text-[9px] sm:text-xs font-bold uppercase tracking-widest text-golden block">
+                    {timelessBanner.badge}
+                  </span>
+                )}
+                <h3 className="font-serif text-lg sm:text-3xl font-bold leading-tight">
+                  {timelessBanner.title}
+                </h3>
+                {timelessBanner.subtitle && (
+                  <p className="text-[10px] sm:text-xs text-soft-cream/85 line-clamp-1 sm:line-clamp-2">
+                    {timelessBanner.subtitle}
+                  </p>
+                )}
+                <div className="pt-0.5 sm:pt-1">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white text-burgundy text-[10px] sm:text-xs font-bold shadow-xs">
+                    <span>{timelessBanner.cta || 'Explore Edit'}</span>
+                    <ArrowRight className="w-3 h-3" />
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* 4. NEW ARRIVALS: FULL-CARD BANNER (From Database) */}
+      <section className="px-3 sm:px-6 max-w-7xl mx-auto space-y-3">
+        <div className="flex items-center justify-between px-1">
+          <div>
+            <h2 className="font-serif text-lg sm:text-2xl font-bold text-stone-charcoal">
+              New Arrivals
+            </h2>
+            <p className="text-[11px] text-rustic">Fresh additions dropped this week</p>
+          </div>
+          <button
+            onClick={() => setActiveCategory('rings')}
+            className="text-xs font-semibold text-burgundy hover:underline flex items-center gap-0.5"
+          >
+            <span>See All</span>
+            <ChevronRight className="w-3 h-3" />
+          </button>
+        </div>
+
+        {/* FULL IMAGE FILL BANNER WITH TEXT DISPLAYED OVER IT */}
+        {newArrivalsBanner && (
+          <div
+            onClick={() => setActiveCategory(newArrivalsBanner.target_category || 'rings')}
+            className="relative w-full rounded-2xl sm:rounded-3xl overflow-hidden cursor-pointer shadow-card group aspect-[16/7] sm:aspect-[21/7]"
+          >
+            <img
+              src={newArrivalsBanner.image}
+              alt={newArrivalsBanner.title}
+              className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-102"
+            />
+
+            <div className="absolute inset-0 bg-gradient-to-t sm:bg-gradient-to-r from-black/75 via-black/40 to-transparent flex items-end sm:items-center p-4 sm:p-8">
+              <div className="max-w-[85%] sm:max-w-[50%] text-white space-y-1 sm:space-y-2">
+                {newArrivalsBanner.badge && (
+                  <span className="text-[9px] sm:text-xs font-bold tracking-widest uppercase text-golden flex items-center gap-1">
+                    <Sparkles className="w-3 h-3 text-golden" /> {newArrivalsBanner.badge}
+                  </span>
+                )}
+                <h3 className="font-serif text-xl sm:text-3xl font-bold leading-tight">
+                  {newArrivalsBanner.title}
+                </h3>
+                {newArrivalsBanner.subtitle && (
+                  <p className="text-[11px] sm:text-xs text-white/90 line-clamp-1 sm:line-clamp-2">
+                    {newArrivalsBanner.subtitle}
+                  </p>
+                )}
+                <div className="pt-1">
+                  <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-burgundy text-white text-[11px] sm:text-xs font-bold shadow-md">
+                    <span>{newArrivalsBanner.cta || 'Explore Now'}</span>
+                    <ArrowRight className="w-3 h-3" />
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Below New Arrivals: Clean Product Cards */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-4 pt-1">
+          {newArrivalsList.map((product) => (
+            <ProductCard key={product.id} product={product} />
+          ))}
+        </div>
+      </section>
+
+      {/* 5. BESTSELLERS SECTION */}
+      <section className="px-3 sm:px-6 max-w-7xl mx-auto space-y-3">
+        <div className="flex items-center justify-between px-1">
+          <div>
+            <h2 className="font-serif text-lg sm:text-2xl font-bold text-stone-charcoal">
+              Bestsellers
+            </h2>
+            <p className="text-[11px] text-rustic">Top picks loved by our community</p>
+          </div>
+          <button
+            onClick={() => setActiveCategory('rings')}
+            className="text-xs font-semibold text-burgundy hover:underline flex items-center gap-0.5"
+          >
+            <span>View All</span>
+            <ChevronRight className="w-3 h-3" />
+          </button>
+        </div>
+
+        {/* Bestseller Product Cards */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-4">
+          {bestsellersList.map((product) => (
+            <ProductCard key={product.id} product={product} />
+          ))}
+        </div>
+      </section>
+
+      {/* 6. FOUR AD SHOWCASE CARDS (From Database) */}
+      {spotlightBanners.length > 0 && (
+        <section className="px-3 sm:px-6 max-w-7xl mx-auto space-y-3">
+          <div className="px-1">
+            <h2 className="font-serif text-lg sm:text-2xl font-bold text-stone-charcoal">
+              Featured Spotlights
+            </h2>
+            <p className="text-[11px] text-rustic">Explore curated style highlights</p>
+          </div>
+
+          {/* 4 Ad Cards: 2 on mobile, side by side */}
+          <div className="grid grid-cols-2 gap-3 sm:gap-5">
+            {spotlightBanners.map((ad) => (
+              <div
+                key={ad.id}
+                onClick={() => setActiveCategory(ad.target_category || 'rings')}
+                className="relative aspect-[4/5] sm:aspect-[16/10] rounded-2xl sm:rounded-3xl overflow-hidden cursor-pointer shadow-card group"
+              >
+                <img
+                  src={ad.image}
+                  alt={ad.title}
+                  className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+                />
+
+                {/* Text Overlay */}
+                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent flex flex-col justify-end p-3.5 sm:p-5 text-white">
+                  {ad.subtitle && (
+                    <span className="text-[9px] sm:text-xs font-medium text-golden uppercase tracking-wider">
+                      {ad.subtitle}
+                    </span>
+                  )}
+                  <h4 className="font-serif text-sm sm:text-xl font-bold leading-tight mt-0.5">
+                    {ad.title}
+                  </h4>
+                  <div className="mt-2 flex items-center gap-1 text-[10px] sm:text-xs font-semibold text-soft-cream group-hover:text-golden transition">
+                    <span>{ad.cta || 'Shop Now'}</span>
+                    <ArrowRight className="w-3 h-3" />
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* 7. TRUST BAR (Clean & minimal) */}
+      <section className="px-3 sm:px-6 max-w-7xl mx-auto">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-white rounded-2xl p-3 border border-warm-cream/80 shadow-soft">
+          <div className="flex items-center gap-2 px-2 py-1">
+            <Gem className="w-4 h-4 text-burgundy shrink-0" />
+            <div className="leading-tight">
+              <span className="text-[11px] font-bold text-stone-charcoal block">Certified Purity</span>
+              <span className="text-[9px] text-rustic">100% Genuine</span>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 px-2 py-1 border-l border-warm-cream/60">
+            <Truck className="w-4 h-4 text-burgundy shrink-0" />
+            <div className="leading-tight">
+              <span className="text-[11px] font-bold text-stone-charcoal block">Free Shipping</span>
+              <span className="text-[9px] text-rustic">Above ₹1,000</span>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 px-2 py-1 border-l sm:border-l border-warm-cream/60">
+            <RotateCcw className="w-4 h-4 text-burgundy shrink-0" />
+            <div className="leading-tight">
+              <span className="text-[11px] font-bold text-stone-charcoal block">Easy Returns</span>
+              <span className="text-[9px] text-rustic">7 Days Hassle-Free</span>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 px-2 py-1 border-l border-warm-cream/60">
+            <Headphones className="w-4 h-4 text-burgundy shrink-0" />
+            <div className="leading-tight">
+              <span className="text-[11px] font-bold text-stone-charcoal block">Customer Care</span>
+              <span className="text-[9px] text-rustic">Quick & Friendly</span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}

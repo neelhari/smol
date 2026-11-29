@@ -1,0 +1,359 @@
+import Database from 'better-sqlite3';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+// Persistent SQLite database file in server directory
+const dbPath = path.join(__dirname, '..', 'smol_database.db');
+const db = new Database(dbPath);
+
+// Enable WAL mode for high performance
+db.pragma('journal_mode = WAL');
+
+// Initialize schema
+db.exec(`
+  CREATE TABLE IF NOT EXISTS banners (
+    id TEXT PRIMARY KEY,
+    type TEXT NOT NULL, -- 'hero', 'new_arrivals', 'timeless', 'spotlight'
+    title TEXT NOT NULL,
+    subtitle TEXT,
+    cta TEXT,
+    image TEXT NOT NULL,
+    target_category TEXT,
+    badge TEXT,
+    sort_order INTEGER DEFAULT 0,
+    is_active INTEGER DEFAULT 1
+  );
+
+  CREATE TABLE IF NOT EXISTS categories (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    tagline TEXT,
+    description TEXT,
+    image TEXT NOT NULL,
+    item_count INTEGER DEFAULT 0
+  );
+
+  CREATE TABLE IF NOT EXISTS products (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    subtitle TEXT,
+    category TEXT NOT NULL,
+    price REAL NOT NULL,
+    original_price REAL NOT NULL,
+    discount_percent INTEGER NOT NULL,
+    rating REAL DEFAULT 4.8,
+    reviews_count INTEGER DEFAULT 100,
+    is_bestseller INTEGER DEFAULT 0,
+    is_new INTEGER DEFAULT 0,
+    description TEXT,
+    sizes TEXT, -- JSON array of sizes
+    default_size TEXT,
+    purity TEXT,
+    images TEXT, -- JSON array of image URLs
+    stock_quantity INTEGER DEFAULT 50
+  );
+
+  CREATE TABLE IF NOT EXISTS orders (
+    id TEXT PRIMARY KEY,
+    customer_name TEXT NOT NULL,
+    customer_email TEXT NOT NULL,
+    customer_phone TEXT,
+    delivery_address TEXT NOT NULL, -- JSON
+    items TEXT NOT NULL, -- JSON array
+    subtotal REAL NOT NULL,
+    discount REAL NOT NULL,
+    shipping REAL NOT NULL,
+    total REAL NOT NULL,
+    payment_method TEXT NOT NULL,
+    status TEXT DEFAULT 'Confirmed', -- 'Pending', 'Confirmed', 'Processing', 'Shipped', 'Delivered', 'Cancelled'
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  );
+
+  CREATE TABLE IF NOT EXISTS store_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+`);
+
+// Seed function to populate if empty
+export function seedDatabaseIfEmpty() {
+  const productCount = db.prepare('SELECT COUNT(*) as count FROM products').get().count;
+  if (productCount === 0) {
+    console.log('Seeding database with initial SMOL jewellery catalogue...');
+
+    // 1. Seed Categories
+    const insertCat = db.prepare(`
+      INSERT INTO categories (id, name, tagline, description, image, item_count)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `);
+
+    const categories = [
+      { id: 'rings', name: 'Rings', tagline: 'Solitaires & Minimal Bands', description: 'From everyday minimal rings to statement pieces, find your perfect match.', image: '/assets/products/classic-solitaire.jpg', item_count: 48 },
+      { id: 'earrings', name: 'Earrings', tagline: 'Drops & Luminous Studs', description: 'Lustrous studs, hoops, and cascading drops for any occasion.', image: '/assets/products/floral-drop.jpg', item_count: 36 },
+      { id: 'necklaces', name: 'Necklaces', tagline: 'Pendants & Delicate Chains', description: 'Fine chains crafted to catch light and elevate your everyday look.', image: '/assets/products/minimal-necklace.jpg', item_count: 28 },
+      { id: 'bracelets', name: 'Bracelets', tagline: 'Fine Link & Wrist Statements', description: 'Slender gold chains and delicate wrist statements.', image: '/assets/products/twist-bracelet.jpg', item_count: 22 },
+      { id: 'bangles', name: 'Bangles', tagline: 'Stackable Luxury Cuffs', description: 'Timeless circular silhouettes with contemporary polish.', image: '/assets/products/sleek-bangle.jpg', item_count: 19 },
+      { id: 'collections', name: 'Collections', tagline: 'Curated Heritage Edits', description: 'Signature designer sets inspired by heritage and modern luxury.', image: '/assets/products/ad-heritage.jpg', item_count: 52 },
+    ];
+
+    for (const c of categories) {
+      insertCat.run(c.id, c.name, c.tagline, c.description, c.image, c.item_count);
+    }
+
+    // 2. Seed Products
+    const insertProd = db.prepare(`
+      INSERT INTO products (id, name, subtitle, category, price, original_price, discount_percent, rating, reviews_count, is_bestseller, is_new, description, sizes, default_size, purity, images, stock_quantity)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+
+    const products = [
+      {
+        id: 'classic-solitaire-ring',
+        name: 'Classic Solitaire Ring',
+        subtitle: 'Everyday Fine Jewellery',
+        category: 'rings',
+        price: 1490,
+        original_price: 1990,
+        discount_percent: 25,
+        rating: 4.8,
+        reviews_count: 326,
+        is_bestseller: 1,
+        is_new: 0,
+        description: 'A timeless solitaire ring with a brilliant finish, perfect for everyday elegance and special occasions. Crafted with precision 18K vermeil on solid sterling silver with conflict-free brilliant stones.',
+        sizes: JSON.stringify([6, 7, 8, 9, 10]),
+        default_size: '8',
+        purity: '18K Yellow Gold Polish / 925 Silver',
+        images: JSON.stringify(['/assets/products/classic-solitaire.jpg', '/assets/products/infinity-gold.jpg', '/assets/products/ad-solitaires.jpg']),
+        stock_quantity: 45
+      },
+      {
+        id: 'infinity-gold-ring',
+        name: 'Infinity Gold Ring',
+        subtitle: 'Symbol of Endless Bond',
+        category: 'rings',
+        price: 1390,
+        original_price: 1790,
+        discount_percent: 22,
+        rating: 4.7,
+        reviews_count: 194,
+        is_bestseller: 1,
+        is_new: 1,
+        description: 'An iconic infinity loop ring symbolising eternal devotion and seamless flow. High polish mirror finish with rounded comfort-fit band.',
+        sizes: JSON.stringify([6, 7, 8, 9, 10]),
+        default_size: '7',
+        purity: '18K Gold Vermeil',
+        images: JSON.stringify(['/assets/products/infinity-gold.jpg', '/assets/products/classic-solitaire.jpg']),
+        stock_quantity: 32
+      },
+      {
+        id: 'twist-minimal-ring',
+        name: 'Twist Minimal Ring',
+        subtitle: 'Contemporary Wave',
+        category: 'rings',
+        price: 1290,
+        original_price: 1690,
+        discount_percent: 24,
+        rating: 4.6,
+        reviews_count: 142,
+        is_bestseller: 0,
+        is_new: 1,
+        description: 'A minimal twisted band providing gentle architectural curves. Gorgeous when stacked or worn solo as an everyday signature.',
+        sizes: JSON.stringify([6, 7, 8, 9, 10]),
+        default_size: '8',
+        purity: '18K Yellow Gold Vermeil',
+        images: JSON.stringify(['/assets/products/twist-minimal.jpg', '/assets/products/classic-solitaire.jpg']),
+        stock_quantity: 28
+      },
+      {
+        id: 'pearl-accent-ring',
+        name: 'Pearl Accent Ring',
+        subtitle: 'Lustrous Freshwater Accent',
+        category: 'rings',
+        price: 1490,
+        original_price: 1990,
+        discount_percent: 25,
+        rating: 4.9,
+        reviews_count: 210,
+        is_bestseller: 1,
+        is_new: 1,
+        description: 'Featuring a handpicked button freshwater pearl nested beside a subtle shimmering accent. Understated luxury at its finest.',
+        sizes: JSON.stringify([6, 7, 8, 9]),
+        default_size: '7',
+        purity: 'Freshwater Pearl + 18K Gold',
+        images: JSON.stringify(['/assets/products/pearl-accent.jpg', '/assets/products/classic-solitaire.jpg']),
+        stock_quantity: 18
+      },
+      {
+        id: 'floral-drop-earrings',
+        name: 'Floral Drop Earrings',
+        subtitle: 'Delicate Botanical Motifs',
+        category: 'earrings',
+        price: 1990,
+        original_price: 2490,
+        discount_percent: 20,
+        rating: 4.9,
+        reviews_count: 284,
+        is_bestseller: 1,
+        is_new: 0,
+        description: 'Charming flower blossoms linked to a gentle drop pendant. Designed to sparkle gracefully with your every movement.',
+        sizes: JSON.stringify([]),
+        default_size: null,
+        purity: '18K Gold Polish with CZ Crystals',
+        images: JSON.stringify(['/assets/products/floral-drop.jpg', '/assets/products/minimal-necklace.jpg']),
+        stock_quantity: 40
+      },
+      {
+        id: 'minimal-gold-necklace',
+        name: 'Minimal Gold Necklace',
+        subtitle: 'Classic Everyday Pendant',
+        category: 'necklaces',
+        price: 2490,
+        original_price: 3290,
+        discount_percent: 24,
+        rating: 4.8,
+        reviews_count: 167,
+        is_bestseller: 1,
+        is_new: 0,
+        description: 'A feather-light golden chain featuring a bezel-set brilliant crystal solitaire. Sits comfortably along the collarbone with 2-inch extension.',
+        sizes: JSON.stringify(['16 inch', '18 inch']),
+        default_size: '16 inch',
+        purity: '18K Yellow Gold Vermeil',
+        images: JSON.stringify(['/assets/products/minimal-necklace.jpg', '/assets/products/floral-drop.jpg']),
+        stock_quantity: 25
+      },
+      {
+        id: 'twist-bracelet',
+        name: 'Twist Bracelet',
+        subtitle: 'Intertwined Golden Links',
+        category: 'bracelets',
+        price: 1890,
+        original_price: 2390,
+        discount_percent: 21,
+        rating: 4.7,
+        reviews_count: 95,
+        is_bestseller: 0,
+        is_new: 1,
+        description: 'Harmoniously woven links that capture and refract warm ambient light. Lobster clasp with safety catch.',
+        sizes: JSON.stringify(['Small (6.5")', 'Medium (7")', 'Large (7.5")']),
+        default_size: 'Medium (7")',
+        purity: '18K Gold Plated Brass',
+        images: JSON.stringify(['/assets/products/twist-bracelet.jpg', '/assets/products/sleek-bangle.jpg']),
+        stock_quantity: 20
+      },
+      {
+        id: 'sleek-engraved-bangle',
+        name: 'Sleek Engraved Bangle',
+        subtitle: 'Minimalist Oval Cuff',
+        category: 'bangles',
+        price: 2890,
+        original_price: 3690,
+        discount_percent: 22,
+        rating: 4.9,
+        reviews_count: 112,
+        is_bestseller: 1,
+        is_new: 1,
+        description: 'Sleek oval bangle featuring delicate micro-etched Roman numerals along the contour. Hinged clasp with magnetic lock.',
+        sizes: JSON.stringify(['2.4', '2.6', '2.8']),
+        default_size: '2.6',
+        purity: '18K Hallmarked Gold Vermeil',
+        images: JSON.stringify(['/assets/products/sleek-bangle.jpg', '/assets/products/twist-bracelet.jpg']),
+        stock_quantity: 15
+      }
+    ];
+
+    for (const p of products) {
+      insertProd.run(
+        p.id, p.name, p.subtitle, p.category, p.price, p.original_price,
+        p.discount_percent, p.rating, p.reviews_count, p.is_bestseller,
+        p.is_new, p.description, p.sizes, p.default_size, p.purity,
+        p.images, p.stock_quantity
+      );
+    }
+
+    // 3. Seed Banners
+    const insertBanner = db.prepare(`
+      INSERT INTO banners (id, type, title, subtitle, cta, image, target_category, badge, sort_order, is_active)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+
+    const banners = [
+      // Hero Banners
+      { id: 'hero-1', type: 'hero', title: 'Everyday Gold, Made to Stay.', subtitle: 'Elegant jewellery for your everyday moments.', cta: 'Shop the Collection', image: '/assets/banner-hero-retina.jpg', target_category: 'rings', badge: 'Fine Jewellery', sort_order: 1, is_active: 1 },
+      { id: 'hero-2', type: 'hero', title: 'The Solitaire Edition.', subtitle: 'Brilliant stones crafted with 18K gold luster.', cta: 'Explore Solitaires', image: 'https://images.unsplash.com/photo-1515562141207-7a88fb7ce338?auto=format&fit=crop&w=1200&q=85', target_category: 'rings', badge: 'Solitaire Edition', sort_order: 2, is_active: 1 },
+      { id: 'hero-3', type: 'hero', title: 'Timeless Heritage Edits.', subtitle: 'Modern bridal and signature festive jewellery.', cta: 'View Collections', image: 'https://images.unsplash.com/photo-1599643478518-a784e5dc4c8f?auto=format&fit=crop&w=1200&q=85', target_category: 'collections', badge: 'Festive & Bridal', sort_order: 3, is_active: 1 },
+
+      // New Arrivals Full Banner
+      { id: 'banner-new-arrivals', type: 'new_arrivals', title: 'New Arrivals', subtitle: 'Fresh geometric cuts and luminous solitaires designed to be worn on repeat.', cta: 'Explore Now', image: '/assets/products/banner-new-arrivals.jpg', target_category: 'rings', badge: 'Just Dropped', sort_order: 1, is_active: 1 },
+
+      // Timeless Collections Banner
+      { id: 'banner-timeless', type: 'timeless', title: 'Timeless Gold Brilliance', subtitle: 'Classic craftsmanship re-imagined for effortless everyday grace.', cta: 'Explore Edit', image: '/assets/banner-timeless-retina.jpg', target_category: 'collections', badge: 'Signature Collection', sort_order: 1, is_active: 1 },
+
+      // 4 Spotlight Ad Cards
+      { id: 'spotlight-1', type: 'spotlight', title: 'Solitaire Vault', subtitle: 'Conflict-Free Sparkle', cta: 'Shop Now', image: '/assets/products/ad-solitaires.jpg', target_category: 'rings', badge: null, sort_order: 1, is_active: 1 },
+      { id: 'spotlight-2', type: 'spotlight', title: 'Everyday 18K Gold', subtitle: 'Designed to Stay', cta: 'Shop Now', image: '/assets/products/ad-everyday.jpg', target_category: 'earrings', badge: null, sort_order: 2, is_active: 1 },
+      { id: 'spotlight-3', type: 'spotlight', title: 'Royal Heritage', subtitle: 'Curated Bridal Edits', cta: 'Shop Now', image: '/assets/products/ad-heritage.jpg', target_category: 'collections', badge: null, sort_order: 3, is_active: 1 },
+      { id: 'spotlight-4', type: 'spotlight', title: 'Velvet Gifting', subtitle: 'Signature Packaging', cta: 'Shop Now', image: '/assets/products/ad-gifting.jpg', target_category: 'necklaces', badge: null, sort_order: 4, is_active: 1 },
+    ];
+
+    for (const b of banners) {
+      insertBanner.run(b.id, b.type, b.title, b.subtitle, b.cta, b.image, b.target_category, b.badge, b.sort_order, b.is_active);
+    }
+
+    // 4. Seed Store Settings
+    const insertSetting = db.prepare('INSERT INTO store_settings (key, value) VALUES (?, ?)');
+    insertSetting.run('coupon_code', 'SMOL600');
+    insertSetting.run('coupon_discount', '600');
+    insertSetting.run('free_shipping_threshold', '1000');
+    insertSetting.run('store_name', 'SMOL — Beauty Beyond Trends');
+    insertSetting.run('support_phone', '+91 98765 43210');
+    insertSetting.run('support_email', 'support@smoljewellery.com');
+
+    // 5. Seed Initial Orders
+    const insertOrder = db.prepare(`
+      INSERT INTO orders (id, customer_name, customer_email, customer_phone, delivery_address, items, subtotal, discount, shipping, total, payment_method, status, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now', '-2 days'))
+    `);
+
+    insertOrder.run(
+      'SMOL-8842',
+      'Sri Latha',
+      'srilatha@email.com',
+      '+91 98765 43210',
+      JSON.stringify({ type: 'Home', line1: 'Plot 45, HMT Colony, Miyapur', city: 'Hyderabad', pincode: '500049', state: 'Telangana' }),
+      JSON.stringify([
+        { id: 'classic-solitaire-ring', name: 'Classic Solitaire Ring', size: 8, quantity: 1, price: 1490 },
+        { id: 'floral-drop-earrings', name: 'Floral Drop Earrings', size: null, quantity: 1, price: 1990 }
+      ]),
+      3480,
+      600,
+      0,
+      2880,
+      'UPI / GPay',
+      'Delivered'
+    );
+
+    insertOrder.run(
+      'SMOL-9104',
+      'Ananya Sharma',
+      'ananya.s@gmail.com',
+      '+91 91234 56789',
+      JSON.stringify({ type: 'Home', line1: 'Flat 204, Green Meadows', city: 'Bengaluru', pincode: '560034', state: 'Karnataka' }),
+      JSON.stringify([
+        { id: 'minimal-gold-necklace', name: 'Minimal Gold Necklace', size: '16 inch', quantity: 1, price: 2490 }
+      ]),
+      2490,
+      0,
+      0,
+      2490,
+      'Credit Card',
+      'Processing'
+    );
+
+    console.log('Database successfully seeded with authentic jewellery data!');
+  }
+}
+
+export default db;

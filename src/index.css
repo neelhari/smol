@@ -1,0 +1,57 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+  }
+  
+  body {
+    background-color: #F7ECD4;
+    color: #2A1B16;
+    overflow-x: hidden;
+  }
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #F7ECD4;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #D4AF7A;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #800020;
+}
+
+/* Hide scrollbar utility */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Luxury Card Shimmer & Gradients */
+.gold-shimmer {
+  background: linear-gradient(135deg, #FFF5E1 0%, #F7E9D8 50%, #EFE2C6 100%);
+}
+
+.burgundy-gradient {
+  background: linear-gradient(135deg, #800020 0%, #5E0F1A 100%);
+}
+
+.luxury-glow {
+  box-shadow: 0 10px 30px -5px rgba(128, 0, 32, 0.12);
+}

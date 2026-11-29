@@ -1,0 +1,80 @@
+import React, { useEffect } from 'react';
+import { ShopProvider, useShop } from './context/ShopContext';
+import Navbar from './components/Navbar';
+import MobileBottomNav from './components/MobileBottomNav';
+import Footer from './components/Footer';
+
+// Views
+import HomeView from './views/HomeView';
+import CategoryView from './views/CategoryView';
+import ProductDetailView from './views/ProductDetailView';
+import CartView from './views/CartView';
+import CheckoutView from './views/CheckoutView';
+import AccountView from './views/AccountView';
+import WishlistView from './views/WishlistView';
+import AdminView from './views/AdminView';
+
+function MainContent() {
+  const { currentView, setCurrentView, toastMessage } = useShop();
+
+  // URL hash / query param routing for #admin or ?admin
+  useEffect(() => {
+    if (window.location.hash === '#admin' || window.location.search.includes('admin')) {
+      setCurrentView('admin');
+    }
+  }, []);
+
+  if (currentView === 'admin') {
+    return (
+      <div className="min-h-screen bg-[#FBF8F4]">
+        <AdminView />
+        {toastMessage && (
+          <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-stone-charcoal text-white px-5 py-2.5 rounded-full text-xs font-semibold shadow-floating border border-golden/30 flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-golden animate-pulse" />
+            <span>{toastMessage}</span>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen flex flex-col bg-ivory text-stone-charcoal selection:bg-burgundy selection:text-white">
+      {/* Navbar with Sticky Announcement & Mobile/Desktop header */}
+      <Navbar />
+
+      {/* Main View Router */}
+      <main className="flex-1 w-full">
+        {currentView === 'home' && <HomeView />}
+        {currentView === 'category' && <CategoryView />}
+        {currentView === 'product' && <ProductDetailView />}
+        {currentView === 'cart' && <CartView />}
+        {currentView === 'checkout' && <CheckoutView />}
+        {currentView === 'account' && <AccountView />}
+        {currentView === 'wishlist' && <WishlistView />}
+      </main>
+
+      {/* Footer */}
+      <Footer />
+
+      {/* Mobile Fixed Bottom Navigation Bar */}
+      <MobileBottomNav />
+
+      {/* Global Interactive Toast Notification */}
+      {toastMessage && (
+        <div className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 bg-stone-charcoal/95 backdrop-blur-md text-white px-5 py-2.5 rounded-full text-xs font-medium shadow-floating border border-golden/30 flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2 duration-200">
+          <span className="w-2 h-2 rounded-full bg-golden animate-pulse" />
+          <span>{toastMessage}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ShopProvider>
+      <MainContent />
+    </ShopProvider>
+  );
+}
