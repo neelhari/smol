@@ -1,5 +1,12 @@
 import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
-import { MOCK_USER, INITIAL_CART_ITEMS } from '../data/mockData';
+import {
+  PRODUCTS,
+  CATEGORIES,
+  INITIAL_BANNERS,
+  INITIAL_SETTINGS,
+  MOCK_USER,
+  INITIAL_CART_ITEMS,
+} from '../data/mockData';
 
 const ShopContext = createContext();
 
@@ -7,20 +14,15 @@ export function ShopProvider({ children }) {
   // Navigation State
   const [currentView, setCurrentView] = useState('home'); // home | category | product | cart | checkout | account | wishlist | admin
   const [activeCategory, setActiveCategory] = useState('rings');
-  const [selectedProduct, setSelectedProduct] = useState(null);
+  const [selectedProduct, setSelectedProduct] = useState(PRODUCTS[0]);
 
-  // Live Database States
-  const [products, setProducts] = useState([]);
-  const [categories, setCategories] = useState([]);
-  const [banners, setBanners] = useState([]);
-  const [orders, setOrders] = useState([]);
-  const [storeSettings, setStoreSettings] = useState({
-    coupon_code: 'SMOL600',
-    coupon_discount: '600',
-    free_shipping_threshold: '1000',
-    store_name: 'SMOL — Beauty Beyond Trends',
-  });
-  const [isLoading, setIsLoading] = useState(true);
+  // States initialized with rich default data (Always works on Vercel, Local, Netlify)
+  const [products, setProducts] = useState(PRODUCTS);
+  const [categories, setCategories] = useState(CATEGORIES);
+  const [banners, setBanners] = useState(INITIAL_BANNERS);
+  const [orders, setOrders] = useState(MOCK_USER.orders);
+  const [storeSettings, setStoreSettings] = useState(INITIAL_SETTINGS);
+  const [isLoading, setIsLoading] = useState(false);
 
   // UI States
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -43,25 +45,40 @@ export function ShopProvider({ children }) {
     }, 2800);
   };
 
-  // Fetch all live database data
+  // Safe fetch helper: only updates state if response is valid and non-empty
   const loadDatabaseData = async () => {
     try {
+      const fetchJson = async (url) => {
+        try {
+          const res = await fetch(url);
+          if (!res.ok) return null;
+          return await res.json();
+        } catch {
+          return null; // Return null if network / 404 (e.g. Vercel static)
+        }
+      };
+
       const [prodsRes, catsRes, bansRes, setsRes, ordsRes] = await Promise.all([
-        fetch('/api/products').then((r) => r.json()).catch(() => []),
-        fetch('/api/categories').then((r) => r.json()).catch(() => []),
-        fetch('/api/banners').then((r) => r.json()).catch(() => []),
-        fetch('/api/settings').then((r) => r.json()).catch(() => ({})),
-        fetch('/api/orders').then((r) => r.json()).catch(() => []),
+        fetchJson('/api/products'),
+        fetchJson('/api/categories'),
+        fetchJson('/api/banners'),
+        fetchJson('/api/settings'),
+        fetchJson('/api/orders'),
       ]);
 
+      // Only overwrite if API returned valid data
       if (Array.isArray(prodsRes) && prodsRes.length > 0) {
         setProducts(prodsRes);
         if (!selectedProduct) setSelectedProduct(prodsRes[0]);
       }
-      if (Array.isArray(catsRes) && catsRes.length > 0) setCategories(catsRes);
-      if (Array.isArray(bansRes) && bansRes.length > 0) setBanners(bansRes);
+      if (Array.isArray(catsRes) && catsRes.length > 0) {
+        setCategories(catsRes);
+      }
+      if (Array.isArray(bansRes) && bansRes.length > 0) {
+        setBanners(bansRes);
+      }
       if (setsRes && Object.keys(setsRes).length > 0) {
-        setStoreSettings(setsRes);
+        setStoreSettings((prev) => ({ ...prev, ...setsRes }));
         if (setsRes.coupon_code && setsRes.coupon_discount) {
           setAppliedCoupon({
             code: setsRes.coupon_code,
@@ -69,11 +86,11 @@ export function ShopProvider({ children }) {
           });
         }
       }
-      if (Array.isArray(ordsRes)) setOrders(ordsRes);
+      if (Array.isArray(ordsRes) && ordsRes.length > 0) {
+        setOrders(ordsRes);
+      }
     } catch (err) {
-      console.error('Failed to load DB data:', err);
-    } finally {
-      setIsLoading(false);
+      console.warn('API sync silent fallback to built-in catalogue:', err);
     }
   };
 
@@ -146,44 +163,51 @@ export function ShopProvider({ children }) {
     return { subtotal, discount, shipping, total, totalItems };
   }, [cart, appliedCoupon, storeSettings]);
 
-  // Place order directly into the database
+  // Place order directly into DB, or graceful client fallback on Vercel
   const placeOrder = async ({ customerName, customerEmail, customerPhone, deliveryAddress, paymentMethod }) => {
-    try {
-      const payload = {
-        customerName: customerName || MOCK_USER.name,
-        customerEmail: customerEmail || MOCK_USER.email,
-        customerPhone: customerPhone || MOCK_USER.phone,
-        deliveryAddress: deliveryAddress || userAddresses[0],
-        items: cart.map((i) => ({
-          product: { id: i.product.id, name: i.product.name, price: i.product.price },
-          size: i.size,
-          quantity: i.quantity,
-        })),
-        subtotal: cartCalculations.subtotal,
-        discount: cartCalculations.discount,
-        shipping: cartCalculations.shipping,
-        total: cartCalculations.total,
-        paymentMethod: paymentMethod || 'UPI / GPay',
-      };
+    const orderId = 'SMOL-' + Math.floor(1000 + Math.random() * 9000);
+    const orderData = {
+      id: orderId,
+      customer_name: customerName || MOCK_USER.name,
+      customer_email: customerEmail || MOCK_USER.email,
+      customer_phone: customerPhone || MOCK_USER.phone,
+      deliveryAddress: deliveryAddress || userAddresses[0],
+      items: cart.map((i) => ({
+        name: i.product.name,
+        price: i.product.price,
+        size: i.size,
+        quantity: i.quantity,
+      })),
+      subtotal: cartCalculations.subtotal,
+      discount: cartCalculations.discount,
+      shipping: cartCalculations.shipping,
+      total: cartCalculations.total,
+      payment_method: paymentMethod || 'UPI / GPay',
+      status: 'Confirmed',
+      created_at: new Date().toISOString(),
+    };
 
+    try {
       const res = await fetch('/api/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(orderData),
       });
 
-      if (!res.ok) throw new Error('Order placement failed');
-      const savedOrder = await res.json();
-
-      // Clear cart
-      setCart([]);
-      loadDatabaseData(); // refresh orders & stock count
-      return savedOrder;
-    } catch (err) {
-      console.error('Order error:', err);
-      showToast('Error placing order');
-      return null;
+      if (res.ok) {
+        const saved = await res.json();
+        setCart([]);
+        loadDatabaseData();
+        return saved;
+      }
+    } catch {
+      // Offline / Vercel static fallback
     }
+
+    // Save in local state so client showcase works without failure
+    setOrders((prev) => [orderData, ...prev]);
+    setCart([]);
+    return orderData;
   };
 
   // Navigation helpers

@@ -24,16 +24,17 @@ import {
 } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 import SmolLogo from '../components/SmolLogo';
+import { PRODUCTS, CATEGORIES, INITIAL_BANNERS, MOCK_USER } from '../data/mockData';
 
 export default function AdminView() {
   const { setCurrentView, showToast, refreshData } = useShop();
 
   const [activeTab, setActiveTab] = useState('dashboard'); // dashboard | banners | products | orders | settings
-  const [stats, setStats] = useState({ totalOrders: 0, totalRevenue: 0, totalProducts: 0, lowStockCount: 0 });
-  const [banners, setBanners] = useState([]);
-  const [products, setProducts] = useState([]);
-  const [orders, setOrders] = useState([]);
-  const [categories, setCategories] = useState([]);
+  const [stats, setStats] = useState({ totalOrders: 3, totalRevenue: 5370, totalProducts: 8, lowStockCount: 3 });
+  const [banners, setBanners] = useState(INITIAL_BANNERS);
+  const [products, setProducts] = useState(PRODUCTS);
+  const [orders, setOrders] = useState(MOCK_USER.orders);
+  const [categories, setCategories] = useState(CATEGORIES);
   const [settings, setSettings] = useState({
     coupon_code: 'SMOL600',
     coupon_discount: '600',
@@ -80,12 +81,12 @@ export default function AdminView() {
         fetch('/api/categories').then((r) => r.json()).catch(() => []),
       ]);
 
-      if (statsRes) setStats(statsRes);
-      if (Array.isArray(bansRes)) setBanners(bansRes);
-      if (Array.isArray(prodsRes)) setProducts(prodsRes);
-      if (Array.isArray(ordsRes)) setOrders(ordsRes);
+      if (statsRes && statsRes.totalProducts) setStats(statsRes);
+      if (Array.isArray(bansRes) && bansRes.length > 0) setBanners(bansRes);
+      if (Array.isArray(prodsRes) && prodsRes.length > 0) setProducts(prodsRes);
+      if (Array.isArray(ordsRes) && ordsRes.length > 0) setOrders(ordsRes);
       if (setsRes && Object.keys(setsRes).length > 0) setSettings(setsRes);
-      if (Array.isArray(catsRes)) setCategories(catsRes);
+      if (Array.isArray(catsRes) && catsRes.length > 0) setCategories(catsRes);
     } catch (err) {
       console.error('Failed to load admin data:', err);
     } finally {
