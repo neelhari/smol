@@ -11,7 +11,7 @@ export default function SplashScreen({ onComplete, autoDismissDuration = 4000 })
     setTimeout(() => {
       setIsVisible(false);
       if (onComplete) onComplete();
-    }, 500);
+    }, 400);
   };
 
   useEffect(() => {
@@ -31,13 +31,13 @@ export default function SplashScreen({ onComplete, autoDismissDuration = 4000 })
   return (
     <div
       onClick={handleDismiss}
-      className={`fixed inset-0 z-[100] flex items-center justify-center bg-black select-none overflow-hidden cursor-pointer transition-opacity duration-500 ease-out ${
+      className={`fixed inset-0 z-[100] flex items-center justify-center bg-[#FAF6F0] select-none overflow-hidden cursor-pointer transition-opacity duration-400 ease-out ${
         isFading ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
-      {/* Pure, Full Video Viewport */}
+      {/* 100% Pure, Clean Video Viewport - Zero gradients, Zero overlays */}
       <div className="relative w-full h-full max-w-md sm:max-w-lg md:max-w-xl max-h-screen overflow-hidden flex items-center justify-center pointer-events-none">
-        {/* Scaled (scale-[1.18] to scale-[1.20]) to push corner watermarks completely outside the container */}
+        {/* Scaled from the top so the bottom AI mark is pushed completely out of frame */}
         <video
           ref={videoRef}
           src="/assets/spalshscreen.mp4"
@@ -45,12 +45,8 @@ export default function SplashScreen({ onComplete, autoDismissDuration = 4000 })
           playsInline
           muted
           onEnded={handleDismiss}
-          className="w-full h-full object-cover object-center scale-[1.18] sm:scale-[1.20] origin-center"
+          className="w-full h-full object-cover object-top scale-[1.24] origin-top"
         />
-
-        {/* Soft edge vignette to ensure corner watermark is 100% invisible on all phone aspect ratios */}
-        <div className="absolute inset-0 pointer-events-none bg-gradient-to-t from-black/50 via-transparent to-black/30" />
-        <div className="absolute bottom-0 right-0 w-44 h-32 pointer-events-none bg-gradient-to-tl from-black/90 via-black/40 to-transparent" />
       </div>
     </div>
   );
