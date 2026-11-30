@@ -37,7 +37,7 @@ export default function SplashScreen({ onComplete, autoDismissDuration = 4000 })
     >
       {/* Pure, Full Video Viewport */}
       <div className="relative w-full h-full max-w-md sm:max-w-lg md:max-w-xl max-h-screen overflow-hidden flex items-center justify-center pointer-events-none">
-        {/* Scaled slightly (scale-112) so any AI watermark in corners/edges is cleanly cropped off */}
+        {/* Scaled (scale-[1.18] to scale-[1.20]) to push corner watermarks completely outside the container */}
         <video
           ref={videoRef}
           src="/assets/spalshscreen.mp4"
@@ -45,8 +45,12 @@ export default function SplashScreen({ onComplete, autoDismissDuration = 4000 })
           playsInline
           muted
           onEnded={handleDismiss}
-          className="w-full h-full object-cover object-center scale-[1.10] sm:scale-[1.12] origin-center"
+          className="w-full h-full object-cover object-center scale-[1.18] sm:scale-[1.20] origin-center"
         />
+
+        {/* Soft edge vignette to ensure corner watermark is 100% invisible on all phone aspect ratios */}
+        <div className="absolute inset-0 pointer-events-none bg-gradient-to-t from-black/50 via-transparent to-black/30" />
+        <div className="absolute bottom-0 right-0 w-44 h-32 pointer-events-none bg-gradient-to-tl from-black/90 via-black/40 to-transparent" />
       </div>
     </div>
   );
