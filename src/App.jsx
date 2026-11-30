@@ -18,9 +18,13 @@ import AdminView from './views/AdminView';
 function MainContent() {
   const { currentView, setCurrentView, toastMessage, showSplash, setShowSplash } = useShop();
 
-  // URL hash / query param routing for #admin or ?admin
+  // URL routing for admin (/admin, #admin, ?admin)
   useEffect(() => {
-    if (window.location.hash === '#admin' || window.location.search.includes('admin')) {
+    const isPathAdmin = window.location.pathname.toLowerCase().includes('admin');
+    const isHashAdmin = window.location.hash.toLowerCase().includes('admin');
+    const isSearchAdmin = window.location.search.toLowerCase().includes('admin');
+    if (isPathAdmin || isHashAdmin || isSearchAdmin) {
+      if (setShowSplash) setShowSplash(false);
       setCurrentView('admin');
     }
   }, []);

@@ -68,17 +68,27 @@ export default function AdminView() {
     stockQuantity: 40,
   });
 
-  // Fetch admin data
+  // Fetch admin data with resilient error handling
   const fetchAllData = async () => {
     setLoading(true);
     try {
+      const safeFetch = async (url, fallback) => {
+        try {
+          const res = await fetch(url);
+          if (!res.ok) return fallback;
+          return await res.json();
+        } catch {
+          return fallback;
+        }
+      };
+
       const [statsRes, bansRes, prodsRes, ordsRes, setsRes, catsRes] = await Promise.all([
-        fetch('/api/stats').then((r) => r.json()).catch(() => ({})),
-        fetch('/api/banners').then((r) => r.json()).catch(() => []),
-        fetch('/api/products').then((r) => r.json()).catch(() => []),
-        fetch('/api/orders').then((r) => r.json()).catch(() => []),
-        fetch('/api/settings').then((r) => r.json()).catch(() => ({})),
-        fetch('/api/categories').then((r) => r.json()).catch(() => []),
+        safeFetch('/api/stats', {}),
+        safeFetch('/api/banners', []),
+        safeFetch('/api/products', []),
+        safeFetch('/api/orders', []),
+        safeFetch('/api/settings', {}),
+        safeFetch('/api/categories', []),
       ]);
 
       if (statsRes && statsRes.totalProducts) setStats(statsRes);
