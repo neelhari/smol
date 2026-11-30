@@ -3,6 +3,7 @@ import { ShopProvider, useShop } from './context/ShopContext';
 import Navbar from './components/Navbar';
 import MobileBottomNav from './components/MobileBottomNav';
 import Footer from './components/Footer';
+import SplashScreen from './components/SplashScreen';
 
 // Views
 import HomeView from './views/HomeView';
@@ -15,7 +16,7 @@ import WishlistView from './views/WishlistView';
 import AdminView from './views/AdminView';
 
 function MainContent() {
-  const { currentView, setCurrentView, toastMessage } = useShop();
+  const { currentView, setCurrentView, toastMessage, showSplash, setShowSplash } = useShop();
 
   // URL hash / query param routing for #admin or ?admin
   useEffect(() => {
@@ -40,6 +41,11 @@ function MainContent() {
 
   return (
     <div className="min-h-screen flex flex-col bg-ivory text-stone-charcoal selection:bg-burgundy selection:text-white">
+      {/* 4-Second Brand Splash Screen with Anti-Watermark Framing */}
+      {showSplash && (
+        <SplashScreen onComplete={() => setShowSplash(false)} />
+      )}
+
       {/* Navbar with Sticky Announcement & Mobile/Desktop header */}
       <Navbar />
 

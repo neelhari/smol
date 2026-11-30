@@ -4,7 +4,7 @@ import SmolLogo from './SmolLogo';
 import { useShop } from '../context/ShopContext';
 
 export default function Footer() {
-  const { setCurrentView, setActiveCategory } = useShop();
+  const { setCurrentView, setActiveCategory, triggerSplash } = useShop();
 
   return (
     <footer className="bg-stone-charcoal text-white pt-12 pb-24 md:pb-12 border-t border-rustic/40">
@@ -111,7 +111,15 @@ export default function Footer() {
         {/* Bottom Bar */}
         <div className="pt-8 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 text-[11px] text-soft-cream/60">
           <p>© 2026 SMOL Jewellery Pvt. Ltd. All rights reserved.</p>
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-4 flex-wrap">
+            <button
+              onClick={triggerSplash}
+              className="text-butter hover:text-golden hover:underline font-medium flex items-center gap-1"
+              title="Watch the brand splash screen intro video"
+            >
+              <span>▶ Replay Splash Screen</span>
+            </button>
+            <span>•</span>
             <button
               onClick={() => setCurrentView('admin')}
               className="text-golden hover:underline font-semibold"

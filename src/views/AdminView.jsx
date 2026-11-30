@@ -480,11 +480,22 @@ export default function AdminView() {
 
                     {/* Banner Image Preview */}
                     <div className="aspect-[16/8] rounded-2xl overflow-hidden bg-butter/40 border border-warm-cream/60 relative group">
-                      <img
-                        src={banner.image}
-                        alt={banner.title}
-                        className="w-full h-full object-cover"
-                      />
+                      {banner.image?.match(/\.(mp4|webm)($|\?)/i) ? (
+                        <video
+                          src={banner.image}
+                          autoPlay
+                          muted
+                          loop
+                          playsInline
+                          className="w-full h-full object-cover scale-[1.08]"
+                        />
+                      ) : (
+                        <img
+                          src={banner.image}
+                          alt={banner.title}
+                          className="w-full h-full object-cover"
+                        />
+                      )}
                       <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
                         <button
                           onClick={() => setEditingBanner(banner)}
@@ -896,7 +907,7 @@ export default function AdminView() {
                     <span>Upload</span>
                     <input
                       type="file"
-                      accept="image/*"
+                      accept="image/*,video/*"
                       className="hidden"
                       onChange={(e) =>
                         handleFileUpload(e, (url) => setEditingBanner({ ...editingBanner, image: url }))
@@ -904,10 +915,21 @@ export default function AdminView() {
                     />
                   </label>
                 </div>
-                {/* Live Image Preview */}
+                {/* Live Image / Video Preview */}
                 {editingBanner.image && (
                   <div className="mt-2 aspect-[16/7] rounded-xl overflow-hidden border border-warm-cream bg-butter/30">
-                    <img src={editingBanner.image} alt="Preview" className="w-full h-full object-cover" />
+                    {editingBanner.image?.match(/\.(mp4|webm)($|\?)/i) ? (
+                      <video
+                        src={editingBanner.image}
+                        autoPlay
+                        muted
+                        loop
+                        playsInline
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <img src={editingBanner.image} alt="Preview" className="w-full h-full object-cover" />
+                    )}
                   </div>
                 )}
               </div>

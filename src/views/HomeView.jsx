@@ -7,6 +7,8 @@ import {
   Truck,
   RotateCcw,
   Headphones,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 import ProductCard from '../components/ProductCard';
@@ -20,6 +22,7 @@ export default function HomeView() {
   } = useShop();
 
   const [activeSlide, setActiveSlide] = useState(0);
+  const [isMuted, setIsMuted] = useState(true);
 
   // Filter banners dynamically from Database
   const heroBanners = banners.filter((b) => b.type === 'hero' && b.is_active);
@@ -52,12 +55,57 @@ export default function HomeView() {
               onClick={() => setActiveCategory(currentHero.target_category || 'rings')}
               className="w-full h-full relative cursor-pointer group"
             >
-              {/* Banner Image from DB */}
-              <img
-                src={currentHero.image}
-                alt={currentHero.title}
-                className="w-full h-full object-cover object-center transition-transform duration-700 group-hover:scale-102"
-              />
+              {/* Banner Visual: High-performance Video or Image */}
+              {Boolean(
+                (currentHero.video || currentHero.image)?.match(/\.(mp4|webm)($|\?)/i)
+              ) ? (
+                <div className="w-full h-full relative overflow-hidden bg-stone-charcoal">
+                  <video
+                    key={currentHero.video || currentHero.image}
+                    src={currentHero.video || currentHero.image}
+                    autoPlay
+                    loop
+                    muted={isMuted}
+                    playsInline
+                    className="w-full h-full object-cover object-center scale-[1.10] sm:scale-[1.12] origin-center transition-transform duration-700 group-hover:scale-[1.15]"
+                  />
+                  {/* Anti-watermark luxury micro-vignette shielding corners */}
+                  <div className="absolute inset-0 pointer-events-none bg-gradient-to-t from-stone-charcoal/40 via-transparent to-stone-charcoal/20" />
+                  <div className="absolute bottom-0 right-0 w-44 h-24 pointer-events-none bg-gradient-to-tl from-stone-charcoal/80 via-stone-charcoal/30 to-transparent" />
+                  <div className="absolute bottom-0 left-0 w-36 h-20 pointer-events-none bg-gradient-to-tr from-stone-charcoal/40 to-transparent" />
+
+                  {/* Sound Toggle & Watermark Cover Control */}
+                  <div className="absolute bottom-3 right-3 sm:bottom-4 sm:right-4 z-20 pointer-events-auto flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setIsMuted((prev) => !prev);
+                      }}
+                      className="flex items-center gap-1.5 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-full bg-stone-charcoal/85 hover:bg-stone-charcoal backdrop-blur-md text-white text-[10px] sm:text-xs font-medium border border-white/20 shadow-floating transition-all active:scale-95"
+                      title={isMuted ? 'Turn Sound On' : 'Mute Sound'}
+                    >
+                      {isMuted ? (
+                        <VolumeX className="w-3.5 h-3.5 text-butter/80" />
+                      ) : (
+                        <Volume2 className="w-3.5 h-3.5 text-golden animate-pulse" />
+                      )}
+                      <span className="hidden sm:inline font-sans">{isMuted ? 'Muted' : 'Sound On'}</span>
+                    </button>
+
+                    <div className="hidden sm:flex items-center gap-1 px-2.5 py-1 rounded-full bg-stone-charcoal/70 backdrop-blur-md border border-golden/30 text-[10px] tracking-widest uppercase text-butter/90 shadow-sm">
+                      <Sparkles className="w-3 h-3 text-golden" />
+                      <span>18K Reel</span>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <img
+                  src={currentHero.image}
+                  alt={currentHero.title}
+                  className="w-full h-full object-cover object-center transition-transform duration-700 group-hover:scale-102"
+                />
+              )}
 
               {/* Gradient Overlay for Text Clarity */}
               <div className="absolute inset-0 bg-gradient-to-r from-[#F7ECD4]/90 via-[#F7ECD4]/40 to-transparent max-w-[70%] sm:max-w-[55%] pointer-events-none" />

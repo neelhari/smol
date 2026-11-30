@@ -25,6 +25,8 @@ export function ShopProvider({ children }) {
   const [isLoading, setIsLoading] = useState(false);
 
   // UI States
+  const [showSplash, setShowSplash] = useState(true);
+  const triggerSplash = () => setShowSplash(true);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -287,6 +289,9 @@ export function ShopProvider({ children }) {
         toastMessage,
         showToast,
         user: MOCK_USER,
+        showSplash,
+        setShowSplash,
+        triggerSplash,
         isLoading,
       }}
     >

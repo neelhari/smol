@@ -281,7 +281,7 @@ export function seedDatabaseIfEmpty() {
 
     const banners = [
       // Hero Banners
-      { id: 'hero-1', type: 'hero', title: 'Everyday Gold, Made to Stay.', subtitle: 'Elegant jewellery for your everyday moments.', cta: 'Shop the Collection', image: '/assets/banner-hero-retina.jpg', target_category: 'rings', badge: 'Fine Jewellery', sort_order: 1, is_active: 1 },
+      { id: 'hero-1', type: 'hero', title: 'Everyday Gold, Made to Stay.', subtitle: 'Elegant jewellery for your everyday moments.', cta: 'Shop the Collection', image: '/assets/homepage-hero-banner.mp4', video: '/assets/homepage-hero-banner.mp4', target_category: 'rings', badge: 'Fine Jewellery', sort_order: 1, is_active: 1 },
       { id: 'hero-2', type: 'hero', title: 'The Solitaire Edition.', subtitle: 'Brilliant stones crafted with 18K gold luster.', cta: 'Explore Solitaires', image: 'https://images.unsplash.com/photo-1515562141207-7a88fb7ce338?auto=format&fit=crop&w=1200&q=85', target_category: 'rings', badge: 'Solitaire Edition', sort_order: 2, is_active: 1 },
       { id: 'hero-3', type: 'hero', title: 'Timeless Heritage Edits.', subtitle: 'Modern bridal and signature festive jewellery.', cta: 'View Collections', image: 'https://images.unsplash.com/photo-1599643478518-a784e5dc4c8f?auto=format&fit=crop&w=1200&q=85', target_category: 'collections', badge: 'Festive & Bridal', sort_order: 3, is_active: 1 },
 
