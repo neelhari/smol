@@ -31,13 +31,17 @@ export default function SplashScreen({ onComplete, autoDismissDuration = 4000 })
   return (
     <div
       onClick={handleDismiss}
-      className={`fixed inset-0 z-[100] flex items-center justify-center bg-[#FAF6F0] select-none overflow-hidden cursor-pointer transition-opacity duration-400 ease-out ${
+      className={`fixed inset-0 z-[100] flex items-center justify-center bg-black select-none overflow-hidden cursor-pointer transition-opacity duration-400 ease-out ${
         isFading ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
-      {/* 100% Pure, Clean Video Viewport - Zero gradients, Zero overlays */}
-      <div className="relative w-full h-full max-w-md sm:max-w-lg md:max-w-xl max-h-screen overflow-hidden flex items-center justify-center pointer-events-none">
-        {/* Scaled from the top so the bottom AI mark is pushed completely out of frame */}
+      {/* 
+        Aspect-ratio locked container (9:16):
+        - Full natural width is preserved so the SMOL logo is never cut off on the sides.
+        - h-[105%] with object-top pushes the bottom 5% (where the AI mark sits) just below the bottom edge.
+        - Zero artificial gradient boxes, zero blur stains.
+      */}
+      <div className="relative h-full max-h-screen aspect-[9/16] overflow-hidden flex items-center justify-center pointer-events-none">
         <video
           ref={videoRef}
           src="/assets/spalshscreen.mp4"
@@ -45,7 +49,7 @@ export default function SplashScreen({ onComplete, autoDismissDuration = 4000 })
           playsInline
           muted
           onEnded={handleDismiss}
-          className="w-full h-full object-cover object-top scale-[1.24] origin-top"
+          className="w-full h-[105%] object-cover object-top"
         />
       </div>
     </div>
