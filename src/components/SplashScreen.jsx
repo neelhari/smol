@@ -36,41 +36,47 @@ export default function SplashScreen({ onComplete, autoDismissDuration = 4000 })
         isFading ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
-      {/* Exact 9:16 Video Frame fitted inside viewport so SMOL logo never clips on any device */}
+      {/* Full-bleed mobile screen container (no top/bottom bars) */}
       <div
-        className="relative aspect-[9/16] overflow-hidden flex items-center justify-center"
-        style={{
-          width: 'min(100vw, calc(100dvh * 9 / 16))',
-          height: 'min(100dvh, calc(100vw * 16 / 9))',
-        }}
+        className="relative w-full max-w-md h-full overflow-hidden flex items-center justify-center"
+        style={{ containerType: 'size' }}
       >
-        <video
-          ref={videoRef}
-          src="/assets/spalshscreen.mp4"
-          autoPlay
-          playsInline
-          muted
-          onEnded={handleDismiss}
-          className="w-full h-full object-cover pointer-events-none"
-        />
-
-        {/* Single round skip button (no text) positioned directly over the AI watermark */}
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            handleDismiss();
-          }}
-          aria-label="Skip splash screen"
+        {/* Exact 9:16 cover box: always fills 100% of screen height & width while keeping button coordinates locked to video */}
+        <div
+          className="relative shrink-0 overflow-hidden"
           style={{
-            right: '16.65%',
-            bottom: '10.12%',
-            transform: 'translate(50%, 50%)',
+            width: 'max(100cqw, calc(100cqh * 9 / 16))',
+            height: 'max(100cqh, calc(100cqw * 16 / 9))',
           }}
-          className="absolute z-20 w-[11.5%] aspect-square rounded-full bg-stone-charcoal hover:bg-burgundy text-butter border border-golden/50 shadow-floating flex items-center justify-center cursor-pointer transition-colors active:scale-95"
         >
-          <ArrowRight className="w-[42%] h-[42%]" strokeWidth={1.8} />
-        </button>
+          <video
+            ref={videoRef}
+            src="/assets/spalshscreen.mp4"
+            autoPlay
+            playsInline
+            muted
+            onEnded={handleDismiss}
+            className="w-full h-full object-cover pointer-events-none"
+          />
+
+          {/* Single round skip button (no text) locked directly over the AI symbol */}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleDismiss();
+            }}
+            aria-label="Skip splash screen"
+            style={{
+              right: '16.65%',
+              bottom: '10.12%',
+              transform: 'translate(50%, 50%)',
+            }}
+            className="absolute z-20 w-[11.5%] aspect-square rounded-full bg-stone-charcoal hover:bg-burgundy text-butter border border-golden/50 shadow-floating flex items-center justify-center cursor-pointer transition-colors active:scale-95"
+          >
+            <ArrowRight className="w-[42%] h-[42%]" strokeWidth={1.8} />
+          </button>
+        </div>
       </div>
     </div>
   );
