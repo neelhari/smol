@@ -44,8 +44,8 @@ export default function CartView() {
         <div className="w-20 h-20 rounded-full bg-butter mx-auto flex items-center justify-center text-burgundy shadow-sm">
           <ShoppingBag className="w-10 h-10" />
         </div>
-        <h2 className="font-serif text-2xl sm:text-3xl font-bold text-stone-charcoal">
-          Your Bag is Empty
+        <h2 className="font-serif text-3xl sm:text-4xl font-normal text-stone-charcoal tracking-tight">
+          Your Bag is <span className="italic">Empty</span>
         </h2>
         <p className="text-xs sm:text-sm text-rustic max-w-sm mx-auto">
           Explore our handcrafted gold jewellery collections and add timeless elegance to your bag.
@@ -96,12 +96,12 @@ export default function CartView() {
       </div>
 
       <div className="flex items-baseline justify-between">
-        <h1 className="font-serif text-2xl sm:text-3xl font-bold text-stone-charcoal">
-          Your Bag ({cartCalculations.totalItems} {cartCalculations.totalItems === 1 ? 'Item' : 'Items'})
+        <h1 className="font-serif text-3xl sm:text-4xl font-normal text-stone-charcoal tracking-tight">
+          Your Bag <span className="italic text-rustic text-2xl">({cartCalculations.totalItems} {cartCalculations.totalItems === 1 ? 'Item' : 'Items'})</span>
         </h1>
         <button
           onClick={() => setCurrentView('category')}
-          className="text-xs text-burgundy font-semibold hover:underline"
+          className="text-[11px] uppercase tracking-[0.18em] text-burgundy font-medium hover:underline"
         >
           + Continue Shopping
         </button>

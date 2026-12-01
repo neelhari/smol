@@ -89,9 +89,9 @@ export default function AccountView() {
               />
             </div>
             <div>
-              <span className="text-xs text-soft-cream/70">Welcome back</span>
-              <h2 className="font-serif text-xl sm:text-2xl font-bold text-white">
-                Hello, {user.name}
+              <span className="text-[10px] uppercase tracking-[0.2em] text-soft-cream/75 block">Welcome back</span>
+              <h2 className="font-serif text-2xl sm:text-3xl font-normal text-white tracking-tight">
+                Hello, <span className="italic">{user.name}</span>
               </h2>
               <p className="text-xs text-golden/90 font-medium">{user.email}</p>
             </div>

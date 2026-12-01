@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import {
   ArrowRight,
   Sparkles,
-  ChevronRight,
   Gem,
   Truck,
   RotateCcw,
@@ -19,10 +18,22 @@ export default function HomeView() {
     products,
     banners,
     setActiveCategory,
+    showToast,
   } = useShop();
 
   const [activeSlide, setActiveSlide] = useState(0);
   const [isMuted, setIsMuted] = useState(true);
+  const [circleEmail, setCircleEmail] = useState('');
+
+  const handleCircleSubscribe = (e) => {
+    e.preventDefault();
+    if (!circleEmail.trim() || !circleEmail.includes('@')) {
+      showToast('Please enter a valid email address');
+      return;
+    }
+    showToast('Welcome to The Inner Circle! Enjoy 10% off with code SMOL10');
+    setCircleEmail('');
+  };
 
   // Filter banners dynamically from Database
   const heroBanners = banners.filter((b) => b.type === 'hero' && b.is_active);
@@ -46,7 +57,7 @@ export default function HomeView() {
   const bestsellersList = products.filter((p) => p.isBestseller || p.is_bestseller).slice(0, 4);
 
   return (
-    <div className="pb-20 md:pb-16 space-y-6 sm:space-y-10 bg-ivory">
+    <div className="space-y-8 sm:space-y-12 bg-ivory">
       {/* 1. TOP HERO BANNER (Full-bleed e-commerce visual banner from Database) */}
       {currentHero && (
         <section className="relative w-full overflow-hidden bg-butter/40 border-b border-warm-cream/80">
@@ -164,20 +175,22 @@ export default function HomeView() {
       )}
 
       {/* 2. UNIQUE LUXURY CATEGORIES SETUP (From Database) */}
-      <section className="px-3 sm:px-6 max-w-7xl mx-auto space-y-3">
-        <div className="flex items-center justify-between px-1">
+      <section className="px-3 sm:px-6 max-w-7xl mx-auto space-y-4">
+        <div className="flex items-end justify-between px-1">
           <div>
-            <h2 className="font-serif text-lg sm:text-2xl font-bold text-stone-charcoal">
-              Curated Categories
+            <span className="text-[10px] sm:text-[11px] uppercase tracking-[0.22em] font-medium text-rustic block mb-1">
+              The Collections
+            </span>
+            <h2 className="font-serif text-2xl sm:text-4xl font-normal text-stone-charcoal tracking-tight leading-none">
+              Curated <span className="italic">Categories</span>
             </h2>
-            <p className="text-[11px] text-rustic">Discover handcrafted designs for every moment</p>
           </div>
           <button
             onClick={() => setActiveCategory('rings')}
-            className="text-xs font-semibold text-burgundy hover:underline flex items-center gap-0.5"
+            className="text-[10px] sm:text-[11px] font-medium uppercase tracking-[0.18em] text-stone-charcoal hover:text-burgundy border-b border-stone-charcoal/40 hover:border-burgundy pb-0.5 flex items-center gap-1 transition"
           >
             <span>View All</span>
-            <ChevronRight className="w-3 h-3" />
+            <ArrowRight className="w-3 h-3" />
           </button>
         </div>
 
@@ -199,10 +212,10 @@ export default function HomeView() {
               </div>
 
               {/* Title & Tag */}
-              <h3 className="font-serif text-xs sm:text-sm font-bold text-stone-charcoal group-hover:text-burgundy transition truncate w-full text-center">
+              <h3 className="font-serif text-xs sm:text-sm font-normal text-stone-charcoal group-hover:text-burgundy transition truncate w-full text-center">
                 {cat.name}
               </h3>
-              <span className="text-[10px] text-rustic block">
+              <span className="text-[9px] uppercase tracking-[0.15em] text-rustic block">
                 {cat.item_count || cat.itemCount || 30} Designs
               </span>
             </div>
@@ -225,11 +238,11 @@ export default function HomeView() {
             <div className="absolute inset-0 bg-gradient-to-r from-oxblood/90 via-oxblood/50 to-transparent flex items-center p-4 sm:p-8">
               <div className="max-w-[70%] sm:max-w-[45%] text-white space-y-1 sm:space-y-2">
                 {timelessBanner.badge && (
-                  <span className="text-[9px] sm:text-xs font-bold uppercase tracking-widest text-golden block">
+                  <span className="text-[9px] sm:text-[11px] font-medium uppercase tracking-[0.22em] text-golden block">
                     {timelessBanner.badge}
                   </span>
                 )}
-                <h3 className="font-serif text-lg sm:text-3xl font-bold leading-tight">
+                <h3 className="font-serif text-xl sm:text-3xl font-normal leading-tight tracking-tight">
                   {timelessBanner.title}
                 </h3>
                 {timelessBanner.subtitle && (
@@ -238,7 +251,7 @@ export default function HomeView() {
                   </p>
                 )}
                 <div className="pt-0.5 sm:pt-1">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white text-burgundy text-[10px] sm:text-xs font-bold shadow-xs">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white text-burgundy text-[10px] sm:text-xs font-medium tracking-wider uppercase shadow-xs">
                     <span>{timelessBanner.cta || 'Explore Edit'}</span>
                     <ArrowRight className="w-3 h-3" />
                   </span>
@@ -250,20 +263,22 @@ export default function HomeView() {
       )}
 
       {/* 4. NEW ARRIVALS: FULL-CARD BANNER (From Database) */}
-      <section className="px-3 sm:px-6 max-w-7xl mx-auto space-y-3">
-        <div className="flex items-center justify-between px-1">
+      <section className="px-3 sm:px-6 max-w-7xl mx-auto space-y-4">
+        <div className="flex items-end justify-between px-1">
           <div>
-            <h2 className="font-serif text-lg sm:text-2xl font-bold text-stone-charcoal">
-              New Arrivals
+            <span className="text-[10px] sm:text-[11px] uppercase tracking-[0.22em] font-medium text-rustic block mb-1">
+              Just Dropped
+            </span>
+            <h2 className="font-serif text-2xl sm:text-4xl font-normal text-stone-charcoal tracking-tight leading-none">
+              New <span className="italic">Arrivals</span>
             </h2>
-            <p className="text-[11px] text-rustic">Fresh additions dropped this week</p>
           </div>
           <button
             onClick={() => setActiveCategory('rings')}
-            className="text-xs font-semibold text-burgundy hover:underline flex items-center gap-0.5"
+            className="text-[10px] sm:text-[11px] font-medium uppercase tracking-[0.18em] text-stone-charcoal hover:text-burgundy border-b border-stone-charcoal/40 hover:border-burgundy pb-0.5 flex items-center gap-1 transition"
           >
             <span>See All</span>
-            <ChevronRight className="w-3 h-3" />
+            <ArrowRight className="w-3 h-3" />
           </button>
         </div>
 
@@ -282,11 +297,11 @@ export default function HomeView() {
             <div className="absolute inset-0 bg-gradient-to-t sm:bg-gradient-to-r from-black/75 via-black/40 to-transparent flex items-end sm:items-center p-4 sm:p-8">
               <div className="max-w-[85%] sm:max-w-[50%] text-white space-y-1 sm:space-y-2">
                 {newArrivalsBanner.badge && (
-                  <span className="text-[9px] sm:text-xs font-bold tracking-widest uppercase text-golden flex items-center gap-1">
+                  <span className="text-[9px] sm:text-[11px] font-medium tracking-[0.22em] uppercase text-golden flex items-center gap-1">
                     <Sparkles className="w-3 h-3 text-golden" /> {newArrivalsBanner.badge}
                   </span>
                 )}
-                <h3 className="font-serif text-xl sm:text-3xl font-bold leading-tight">
+                <h3 className="font-serif text-2xl sm:text-4xl font-normal leading-tight tracking-tight">
                   {newArrivalsBanner.title}
                 </h3>
                 {newArrivalsBanner.subtitle && (
@@ -295,7 +310,7 @@ export default function HomeView() {
                   </p>
                 )}
                 <div className="pt-1">
-                  <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-burgundy text-white text-[11px] sm:text-xs font-bold shadow-md">
+                  <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-burgundy text-white text-[10px] sm:text-xs font-medium tracking-wider uppercase shadow-md">
                     <span>{newArrivalsBanner.cta || 'Explore Now'}</span>
                     <ArrowRight className="w-3 h-3" />
                   </span>
@@ -306,7 +321,7 @@ export default function HomeView() {
         )}
 
         {/* Below New Arrivals: Clean Product Cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-4 pt-1">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-5 pt-1">
           {newArrivalsList.map((product) => (
             <ProductCard key={product.id} product={product} />
           ))}
@@ -314,25 +329,27 @@ export default function HomeView() {
       </section>
 
       {/* 5. BESTSELLERS SECTION */}
-      <section className="px-3 sm:px-6 max-w-7xl mx-auto space-y-3">
-        <div className="flex items-center justify-between px-1">
+      <section className="px-3 sm:px-6 max-w-7xl mx-auto space-y-4">
+        <div className="flex items-end justify-between px-1">
           <div>
-            <h2 className="font-serif text-lg sm:text-2xl font-bold text-stone-charcoal">
-              Bestsellers
+            <span className="text-[10px] sm:text-[11px] uppercase tracking-[0.22em] font-medium text-rustic block mb-1">
+              The Bestsellers
+            </span>
+            <h2 className="font-serif text-2xl sm:text-4xl font-normal text-stone-charcoal tracking-tight leading-none">
+              Pieces you’ll <span className="italic">never take off</span>
             </h2>
-            <p className="text-[11px] text-rustic">Top picks loved by our community</p>
           </div>
           <button
             onClick={() => setActiveCategory('rings')}
-            className="text-xs font-semibold text-burgundy hover:underline flex items-center gap-0.5"
+            className="text-[10px] sm:text-[11px] font-medium uppercase tracking-[0.18em] text-stone-charcoal hover:text-burgundy border-b border-stone-charcoal/40 hover:border-burgundy pb-0.5 flex items-center gap-1 transition"
           >
-            <span>View All</span>
-            <ChevronRight className="w-3 h-3" />
+            <span>Shop All</span>
+            <ArrowRight className="w-3 h-3" />
           </button>
         </div>
 
         {/* Bestseller Product Cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-5">
           {bestsellersList.map((product) => (
             <ProductCard key={product.id} product={product} />
           ))}
@@ -341,12 +358,14 @@ export default function HomeView() {
 
       {/* 6. FOUR AD SHOWCASE CARDS (From Database) */}
       {spotlightBanners.length > 0 && (
-        <section className="px-3 sm:px-6 max-w-7xl mx-auto space-y-3">
+        <section className="px-3 sm:px-6 max-w-7xl mx-auto space-y-4">
           <div className="px-1">
-            <h2 className="font-serif text-lg sm:text-2xl font-bold text-stone-charcoal">
-              Featured Spotlights
+            <span className="text-[10px] sm:text-[11px] uppercase tracking-[0.22em] font-medium text-rustic block mb-1">
+              Curated Edits
+            </span>
+            <h2 className="font-serif text-2xl sm:text-4xl font-normal text-stone-charcoal tracking-tight leading-none">
+              Featured <span className="italic">Spotlights</span>
             </h2>
-            <p className="text-[11px] text-rustic">Explore curated style highlights</p>
           </div>
 
           {/* 4 Ad Cards: 2 on mobile, side by side */}
@@ -366,14 +385,14 @@ export default function HomeView() {
                 {/* Text Overlay */}
                 <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent flex flex-col justify-end p-3.5 sm:p-5 text-white">
                   {ad.subtitle && (
-                    <span className="text-[9px] sm:text-xs font-medium text-golden uppercase tracking-wider">
+                    <span className="text-[9px] sm:text-[11px] font-medium text-golden uppercase tracking-[0.2em]">
                       {ad.subtitle}
                     </span>
                   )}
-                  <h4 className="font-serif text-sm sm:text-xl font-bold leading-tight mt-0.5">
+                  <h4 className="font-serif text-base sm:text-2xl font-normal leading-tight mt-0.5">
                     {ad.title}
                   </h4>
-                  <div className="mt-2 flex items-center gap-1 text-[10px] sm:text-xs font-semibold text-soft-cream group-hover:text-golden transition">
+                  <div className="mt-2 flex items-center gap-1 text-[10px] sm:text-xs font-medium uppercase tracking-[0.16em] text-soft-cream group-hover:text-golden transition">
                     <span>{ad.cta || 'Shop Now'}</span>
                     <ArrowRight className="w-3 h-3" />
                   </div>
@@ -414,6 +433,54 @@ export default function HomeView() {
               <span className="text-[11px] font-bold text-stone-charcoal block">Customer Care</span>
               <span className="text-[9px] text-rustic">Quick & Friendly</span>
             </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 8. HALF-IMAGE, HALF-TEXT SPLIT BANNER (Right before Footer) */}
+      <section className="w-full grid grid-cols-1 md:grid-cols-2 border-t border-warm-cream/80 overflow-hidden">
+        {/* Left Half: Edge-to-Edge Lifestyle Jewellery Photo */}
+        <div className="relative aspect-[4/3] md:aspect-auto md:min-h-[380px] lg:min-h-[420px] bg-stone-charcoal overflow-hidden">
+          <img
+            src="/assets/products/minimal-necklace.jpg"
+            alt="The Inner Circle — Fine Gold Jewellery"
+            className="w-full h-full object-cover object-center"
+          />
+        </div>
+
+        {/* Right Half: Solid Brand Burgundy Panel with Editorial Copy & Subscribe */}
+        <div className="bg-burgundy text-butter flex items-center px-6 sm:px-12 lg:px-16 py-12 sm:py-16">
+          <div className="w-full max-w-md space-y-4">
+            <span className="text-[10px] sm:text-[11px] uppercase tracking-[0.24em] font-medium text-golden block">
+              The Inner Circle
+            </span>
+
+            <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-normal text-butter leading-[1.08] tracking-tight">
+              10% off your <span className="italic">first piece</span>
+            </h2>
+
+            <p className="text-xs sm:text-sm text-soft-cream/85 leading-relaxed">
+              Early access to new drops — including our signature solitaires and everyday 18K gold edits.
+            </p>
+
+            <form
+              onSubmit={handleCircleSubscribe}
+              className="pt-4 border-b border-soft-cream/40 focus-within:border-golden flex items-center justify-between gap-3 pb-2.5 transition-colors"
+            >
+              <input
+                type="email"
+                value={circleEmail}
+                onChange={(e) => setCircleEmail(e.target.value)}
+                placeholder="Your email address"
+                className="bg-transparent text-xs sm:text-sm text-butter placeholder:text-soft-cream/60 outline-none flex-1 min-w-0"
+              />
+              <button
+                type="submit"
+                className="text-[10px] sm:text-[11px] font-semibold tracking-[0.2em] uppercase text-butter hover:text-golden transition shrink-0"
+              >
+                Subscribe
+              </button>
+            </form>
           </div>
         </div>
       </section>

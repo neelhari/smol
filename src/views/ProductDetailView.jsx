@@ -116,11 +116,11 @@ export default function ProductDetailView() {
         {/* Right Column: Clean Wanted Details */}
         <div className="md:col-span-6 flex flex-col justify-between space-y-4 sm:space-y-5">
           <div>
-            <span className="text-[11px] font-bold tracking-wider uppercase text-golden block">
+            <span className="text-[10px] sm:text-[11px] font-medium tracking-[0.2em] uppercase text-rustic block">
               {product.purity || '18K Yellow Gold Polish'}
             </span>
 
-            <h1 className="font-serif text-2xl sm:text-3xl font-bold text-stone-charcoal mt-1">
+            <h1 className="font-serif text-3xl sm:text-4xl font-normal text-stone-charcoal tracking-tight mt-1">
               {product.name}
             </h1>
 

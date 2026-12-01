@@ -48,7 +48,7 @@ export default function Navbar() {
               <button
                 key={c.id}
                 onClick={() => setActiveCategory(c.id)}
-                className={`px-3 py-1 rounded-full text-xs font-medium transition ${
+                className={`px-3 py-1 rounded-full text-[11px] uppercase tracking-[0.16em] font-medium transition ${
                   currentView === 'category' && activeCategory === c.id
                     ? 'bg-burgundy text-white'
                     : 'text-stone-charcoal hover:bg-butter/70'

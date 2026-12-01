@@ -13,6 +13,10 @@
     color: #2A1B16;
     overflow-x: hidden;
   }
+
+  h1, h2, h3, .font-serif {
+    font-feature-settings: "kern" 1, "liga" 1;
+  }
 }
 
 /* Custom scrollbar */

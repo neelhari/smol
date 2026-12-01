@@ -70,7 +70,10 @@ export default function CategoryView() {
       <div className="bg-white/80 rounded-3xl p-6 border border-warm-cream/80 shadow-soft">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="font-serif text-3xl sm:text-4xl font-bold text-stone-charcoal">
+            <span className="text-[10px] uppercase tracking-[0.2em] text-rustic font-medium block mb-1">
+              The Collection
+            </span>
+            <h1 className="font-serif text-3xl sm:text-4xl font-normal text-stone-charcoal tracking-tight">
               {currentCategoryData.name}
             </h1>
             <p className="text-xs sm:text-sm text-rustic mt-1.5 max-w-xl leading-relaxed">

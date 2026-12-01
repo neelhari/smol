@@ -14,8 +14,8 @@ export default function WishlistView() {
         <div className="w-16 h-16 rounded-full bg-butter mx-auto flex items-center justify-center text-burgundy shadow-sm">
           <Heart className="w-8 h-8" />
         </div>
-        <h2 className="font-serif text-2xl font-bold text-stone-charcoal">
-          Your Wishlist is Empty
+        <h2 className="font-serif text-3xl font-normal text-stone-charcoal tracking-tight">
+          Your Wishlist is <span className="italic">Empty</span>
         </h2>
         <p className="text-xs text-rustic">
           Tap the heart icon on any jewelry item to save it for later.
@@ -34,10 +34,13 @@ export default function WishlistView() {
     <div className="pb-24 md:pb-16 max-w-7xl mx-auto px-4 sm:px-6 pt-3 space-y-5">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="font-serif text-2xl sm:text-3xl font-bold text-stone-charcoal">
-            My Wishlist
+          <span className="text-[10px] uppercase tracking-[0.2em] text-rustic font-medium block mb-0.5">
+            Saved Pieces
+          </span>
+          <h1 className="font-serif text-3xl sm:text-4xl font-normal text-stone-charcoal tracking-tight">
+            My <span className="italic">Wishlist</span>
           </h1>
-          <p className="text-xs text-rustic">{wishlistedProducts.length} saved jewellery pieces</p>
+          <p className="text-xs text-rustic mt-0.5">{wishlistedProducts.length} saved jewellery pieces</p>
         </div>
         <button
           onClick={() => setCurrentView('category')}
