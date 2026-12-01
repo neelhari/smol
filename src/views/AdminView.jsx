@@ -16,7 +16,7 @@ import {
   AlertCircle,
   Type,
   Layers,
-  Film,
+  Tag,
   Menu,
 } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
@@ -58,6 +58,7 @@ export default function AdminView() {
   const [stats, setStats] = useState({ totalOrders: 3, totalRevenue: 5370, totalProducts: 8, lowStockCount: 3 });
   const [banners, setBanners] = useState(INITIAL_BANNERS);
   const [products, setProducts] = useState(PRODUCTS);
+  const [coupons, setCoupons] = useState([]);
   const [orders, setOrders] = useState(MOCK_USER.orders);
   const [categories, setCategories] = useState(CATEGORIES);
   const [settings, setSettings] = useState(INITIAL_SETTINGS);
@@ -66,8 +67,17 @@ export default function AdminView() {
   const [editingBanner, setEditingBanner] = useState(null);
   const [editingCategory, setEditingCategory] = useState(null);
   const [editingProduct, setEditingProduct] = useState(null);
+  const [editingCoupon, setEditingCoupon] = useState(null);
   const [isNewProductModalOpen, setIsNewProductModalOpen] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
+
+  const [newCouponForm, setNewCouponForm] = useState({
+    code: '',
+    discount_type: 'flat',
+    discount_value: '',
+    min_order: '0',
+    is_active: 1,
+  });
 
   const [newProductForm, setNewProductForm] = useState({
     name: '',
@@ -97,7 +107,7 @@ export default function AdminView() {
 
   const fetchAllData = async () => {
     try {
-      const [healthRes, statsRes, bansRes, prodsRes, ordsRes, setsRes, catsRes] = await Promise.all([
+      const [healthRes, statsRes, bansRes, prodsRes, ordsRes, setsRes, catsRes, cpnsRes] = await Promise.all([
         safeFetch('/api/health', null),
         safeFetch('/api/stats', {}),
         safeFetch('/api/banners', []),
@@ -105,6 +115,7 @@ export default function AdminView() {
         safeFetch('/api/orders', []),
         safeFetch('/api/settings', {}),
         safeFetch('/api/categories', []),
+        safeFetch('/api/coupons', []),
       ]);
 
       if (healthRes && healthRes.ok) {
@@ -119,6 +130,7 @@ export default function AdminView() {
       if (Array.isArray(ordsRes) && ordsRes.length > 0) setOrders(ordsRes);
       if (setsRes && Object.keys(setsRes).length > 0) setSettings((prev) => ({ ...prev, ...setsRes }));
       if (Array.isArray(catsRes) && catsRes.length > 0) setCategories(catsRes);
+      if (Array.isArray(cpnsRes)) setCoupons(cpnsRes);
     } catch (err) {
       console.error('Failed to load admin data:', err);
       setDbMode('offline');
@@ -234,10 +246,19 @@ export default function AdminView() {
   // Product CRUD
   const handleSaveProduct = async (product) => {
     try {
+      const price = parseFloat(product.price);
+      const orig = parseFloat(product.originalPrice || product.original_price || price);
+      const discountPercent = orig > price ? Math.round(((orig - price) / orig) * 100) : 0;
+
       const res = await fetch(`/api/products/${product.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(product),
+        body: JSON.stringify({
+          ...product,
+          price,
+          originalPrice: orig,
+          discountPercent,
+        }),
       });
       if (!res.ok) throw new Error('Save failed');
       showToast('Product updated in database!');
@@ -246,6 +267,61 @@ export default function AdminView() {
       await refreshData();
     } catch {
       showToast('Error updating product');
+    }
+  };
+
+  // Coupons CRUD
+  const handleCreateCoupon = async (e) => {
+    e.preventDefault();
+    try {
+      const res = await fetch('/api/coupons', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...newCouponForm,
+          code: newCouponForm.code.trim().toUpperCase(),
+          discount_value: parseFloat(newCouponForm.discount_value),
+          min_order: parseFloat(newCouponForm.min_order || 0),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Create failed');
+      showToast(`Coupon ${data.code} created!`);
+      setNewCouponForm({ code: '', discount_type: 'flat', discount_value: '', min_order: '0', is_active: 1 });
+      await fetchAllData();
+      await refreshData();
+    } catch (err) {
+      showToast(err.message || 'Error creating coupon');
+    }
+  };
+
+  const handleSaveCoupon = async (coupon) => {
+    try {
+      const res = await fetch(`/api/coupons/${coupon.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(coupon),
+      });
+      if (!res.ok) throw new Error('Update failed');
+      showToast('Coupon updated!');
+      setEditingCoupon(null);
+      await fetchAllData();
+      await refreshData();
+    } catch {
+      showToast('Error updating coupon');
+    }
+  };
+
+  const handleDeleteCoupon = async (id) => {
+    if (!window.confirm('Delete this coupon?')) return;
+    try {
+      const res = await fetch(`/api/coupons/${id}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error('Delete failed');
+      showToast('Coupon deleted');
+      await fetchAllData();
+      await refreshData();
+    } catch {
+      showToast('Error deleting coupon');
     }
   };
 
@@ -337,7 +413,7 @@ export default function AdminView() {
     { id: 'headings', label: 'Headings & Copy', icon: Type },
     { id: 'categories', label: 'Categories', icon: Layers, count: categories.length },
     { id: 'products', label: 'Products & Stock', icon: Package, count: products.length },
-    { id: 'splash', label: 'Splash Screen', icon: Film },
+    { id: 'coupons', label: 'Coupons', icon: Tag, count: coupons.length },
     { id: 'orders', label: 'Orders', icon: ShoppingBag, count: orders.length },
     { id: 'settings', label: 'Store Rules', icon: Settings },
   ];
@@ -1004,92 +1080,159 @@ export default function AdminView() {
           )}
 
           {/* ============================================================== */}
-          {/* 6. SPLASH SCREEN MANAGER */}
+          {/* 6. COUPONS MANAGER */}
           {/* ============================================================== */}
-          {activeTab === 'splash' && (
-            <form onSubmit={handleSaveSettings} className="max-w-2xl bg-white rounded-3xl p-6 sm:p-8 border border-warm-cream shadow-soft space-y-5">
+          {activeTab === 'coupons' && (
+            <div className="space-y-6">
               <div>
                 <h1 className="font-serif text-2xl sm:text-3xl font-normal text-stone-charcoal">
-                  Splash Screen Video
+                  Coupons Manager
                 </h1>
                 <p className="text-xs text-rustic">
-                  Upload a new 9:16 mobile splash video, toggle it on/off, or adjust how long it plays.
+                  Create, pause, or update discount coupons. Only active coupons created here work at checkout.
                 </p>
               </div>
 
-              <div className="flex items-center justify-between p-4 rounded-2xl bg-butter/40 border border-warm-cream">
-                <div>
-                  <span className="text-xs font-bold text-stone-charcoal block">Show Splash Screen on Launch</span>
-                  <span className="text-[11px] text-rustic">Disable if you want visitors to land straight on Home.</span>
-                </div>
-                <select
-                  value={settings.splash_enabled || '1'}
-                  onChange={(e) => setSettings({ ...settings, splash_enabled: e.target.value })}
-                  className="bg-white border border-warm-cream rounded-xl px-3 py-1.5 text-xs font-semibold outline-none focus:border-burgundy"
-                >
-                  <option value="1">Enabled</option>
-                  <option value="0">Disabled</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-stone-charcoal block mb-1">
-                  Auto-Dismiss Duration (milliseconds)
-                </label>
-                <input
-                  type="number"
-                  value={settings.splash_duration || '4000'}
-                  onChange={(e) => setSettings({ ...settings, splash_duration: e.target.value })}
-                  className={inputClass}
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-stone-charcoal block mb-1">
-                  Splash Video URL / Upload (.mp4)
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={settings.splash_video || ''}
-                    onChange={(e) => setSettings({ ...settings, splash_video: e.target.value })}
-                    className={inputClass}
-                  />
-                  <label className="cursor-pointer px-4 py-2 bg-butter hover:bg-warm-cream border border-warm-cream rounded-xl font-bold text-xs flex items-center gap-1.5 shrink-0">
-                    <Upload className="w-4 h-4 text-burgundy" />
-                    <span>{uploadingImage ? 'Uploading...' : 'Upload Video'}</span>
+              {/* Create New Coupon Form */}
+              <form
+                onSubmit={handleCreateCoupon}
+                className="bg-white rounded-3xl p-5 sm:p-6 border border-warm-cream shadow-soft space-y-4"
+              >
+                <h3 className="font-serif text-lg text-stone-charcoal">Create New Coupon</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+                  <div>
+                    <label className="font-bold text-stone-charcoal block mb-1">Coupon Code</label>
                     <input
-                      type="file"
-                      accept="video/*"
-                      className="hidden"
+                      type="text"
+                      required
+                      placeholder="e.g. WELCOME10"
+                      value={newCouponForm.code}
                       onChange={(e) =>
-                        handleFileUpload(e, (url) => setSettings({ ...settings, splash_video: url }))
+                        setNewCouponForm({ ...newCouponForm, code: e.target.value.toUpperCase() })
                       }
+                      className={inputClass}
                     />
-                  </label>
+                  </div>
+                  <div>
+                    <label className="font-bold text-stone-charcoal block mb-1">Discount Type</label>
+                    <select
+                      value={newCouponForm.discount_type}
+                      onChange={(e) =>
+                        setNewCouponForm({ ...newCouponForm, discount_type: e.target.value })
+                      }
+                      className={inputClass}
+                    >
+                      <option value="flat">Flat Amount (₹)</option>
+                      <option value="percent">Percentage (%)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="font-bold text-stone-charcoal block mb-1">
+                      Discount Value ({newCouponForm.discount_type === 'percent' ? '%' : '₹'})
+                    </label>
+                    <input
+                      type="number"
+                      required
+                      min="1"
+                      placeholder={newCouponForm.discount_type === 'percent' ? '10' : '500'}
+                      value={newCouponForm.discount_value}
+                      onChange={(e) =>
+                        setNewCouponForm({ ...newCouponForm, discount_value: e.target.value })
+                      }
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className="font-bold text-stone-charcoal block mb-1">Min Order (₹)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      placeholder="0"
+                      value={newCouponForm.min_order}
+                      onChange={(e) =>
+                        setNewCouponForm({ ...newCouponForm, min_order: e.target.value })
+                      }
+                      className={inputClass}
+                    />
+                  </div>
                 </div>
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-burgundy hover:bg-burgundy-hover text-white text-xs font-bold shadow-sm transition"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Add Coupon to Database</span>
+                </button>
+              </form>
 
-                {settings.splash_video && (
-                  <div className="mt-3 w-40 aspect-[9/16] rounded-2xl overflow-hidden border border-warm-cream bg-black">
-                    <video
-                      src={settings.splash_video}
-                      autoPlay
-                      muted
-                      loop
-                      playsInline
-                      className="w-full h-full object-cover"
-                    />
+              {/* Existing Coupons List */}
+              <div className="bg-white rounded-3xl border border-warm-cream/80 overflow-hidden shadow-soft">
+                {coupons.length === 0 ? (
+                  <div className="p-8 text-center text-xs text-rustic">
+                    No coupons created yet. Add one above to offer a promo code to customers.
+                  </div>
+                ) : (
+                  <div className="divide-y divide-warm-cream/60">
+                    {coupons.map((cpn) => (
+                      <div
+                        key={cpn.id}
+                        className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      >
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-bold text-sm tracking-wider text-burgundy">
+                              {cpn.code}
+                            </span>
+                            <span
+                              className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                                cpn.is_active
+                                  ? 'bg-green-100 text-green-700'
+                                  : 'bg-gray-100 text-gray-500'
+                              }`}
+                            >
+                              {cpn.is_active ? 'Active' : 'Paused'}
+                            </span>
+                          </div>
+                          <p className="text-xs text-rustic mt-0.5">
+                            {cpn.discount_type === 'percent'
+                              ? `${cpn.discount_value}% OFF`
+                              : `Flat ₹${Number(cpn.discount_value).toLocaleString('en-IN')} OFF`}
+                            {Number(cpn.min_order) > 0
+                              ? ` • Min order ₹${Number(cpn.min_order).toLocaleString('en-IN')}`
+                              : ' • No minimum order'}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() =>
+                              handleSaveCoupon({ ...cpn, is_active: cpn.is_active ? 0 : 1 })
+                            }
+                            className="px-3 py-1.5 rounded-xl border border-warm-cream bg-butter/40 hover:bg-butter text-xs font-semibold text-stone-charcoal transition"
+                          >
+                            {cpn.is_active ? 'Pause' : 'Activate'}
+                          </button>
+                          <button
+                            onClick={() => setEditingCoupon(cpn)}
+                            className="p-1.5 rounded-lg text-rustic hover:text-burgundy hover:bg-butter transition"
+                            title="Edit coupon"
+                          >
+                            <Edit className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => handleDeleteCoupon(cpn.id)}
+                            className="p-1.5 rounded-lg text-rustic hover:text-red-700 hover:bg-red-50 transition"
+                            title="Delete coupon"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>
-
-              <button
-                type="submit"
-                className="w-full py-3 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-bold text-xs shadow-md transition"
-              >
-                Save Splash Settings
-              </button>
-            </form>
+            </div>
           )}
 
           {/* ============================================================== */}
@@ -1191,33 +1334,13 @@ export default function AdminView() {
 
               <form onSubmit={handleSaveSettings} className="space-y-4 text-xs">
                 <div>
-                  <label className="font-bold text-stone-charcoal block mb-1">Active Promo Coupon Code</label>
+                  <label className="font-bold text-stone-charcoal block mb-1">Free Shipping Above (₹)</label>
                   <input
-                    type="text"
-                    value={settings.coupon_code || ''}
-                    onChange={(e) => setSettings({ ...settings, coupon_code: e.target.value.toUpperCase() })}
+                    type="number"
+                    value={settings.free_shipping_threshold || ''}
+                    onChange={(e) => setSettings({ ...settings, free_shipping_threshold: e.target.value })}
                     className={inputClass}
                   />
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="font-bold text-stone-charcoal block mb-1">Coupon Discount (₹)</label>
-                    <input
-                      type="number"
-                      value={settings.coupon_discount || ''}
-                      onChange={(e) => setSettings({ ...settings, coupon_discount: e.target.value })}
-                      className={inputClass}
-                    />
-                  </div>
-                  <div>
-                    <label className="font-bold text-stone-charcoal block mb-1">Free Shipping Above (₹)</label>
-                    <input
-                      type="number"
-                      value={settings.free_shipping_threshold || ''}
-                      onChange={(e) => setSettings({ ...settings, free_shipping_threshold: e.target.value })}
-                      className={inputClass}
-                    />
-                  </div>
                 </div>
                 <div>
                   <label className="font-bold text-stone-charcoal block mb-1">Customer Support Phone</label>
@@ -1478,6 +1601,88 @@ export default function AdminView() {
                   className="flex-1 py-2.5 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-bold shadow-sm"
                 >
                   Save Category
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================== */}
+      {/* EDIT COUPON MODAL */}
+      {/* ============================================================== */}
+      {editingCoupon && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in">
+          <div className="w-full max-w-md bg-white rounded-3xl p-6 shadow-2xl border border-warm-cream space-y-4 text-xs">
+            <div className="flex items-center justify-between pb-2 border-b border-warm-cream">
+              <h3 className="font-serif text-lg text-stone-charcoal">Edit Coupon</h3>
+              <button onClick={() => setEditingCoupon(null)} className="p-1 rounded-full hover:bg-butter">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="space-y-3">
+              <div>
+                <label className="font-bold text-stone-charcoal block mb-1">Coupon Code</label>
+                <input
+                  type="text"
+                  value={editingCoupon.code}
+                  onChange={(e) =>
+                    setEditingCoupon({ ...editingCoupon, code: e.target.value.toUpperCase() })
+                  }
+                  className={inputClass}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="font-bold text-stone-charcoal block mb-1">Discount Type</label>
+                  <select
+                    value={editingCoupon.discount_type}
+                    onChange={(e) =>
+                      setEditingCoupon({ ...editingCoupon, discount_type: e.target.value })
+                    }
+                    className={inputClass}
+                  >
+                    <option value="flat">Flat (₹)</option>
+                    <option value="percent">Percent (%)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="font-bold text-stone-charcoal block mb-1">Discount Value</label>
+                  <input
+                    type="number"
+                    value={editingCoupon.discount_value}
+                    onChange={(e) =>
+                      setEditingCoupon({ ...editingCoupon, discount_value: e.target.value })
+                    }
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="font-bold text-stone-charcoal block mb-1">Minimum Order (₹)</label>
+                <input
+                  type="number"
+                  value={editingCoupon.min_order || 0}
+                  onChange={(e) =>
+                    setEditingCoupon({ ...editingCoupon, min_order: e.target.value })
+                  }
+                  className={inputClass}
+                />
+              </div>
+              <div className="pt-2 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingCoupon(null)}
+                  className="flex-1 py-2.5 rounded-full border border-warm-cream text-rustic hover:bg-butter font-bold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSaveCoupon(editingCoupon)}
+                  className="flex-1 py-2.5 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-bold shadow-sm"
+                >
+                  Save Coupon
                 </button>
               </div>
             </div>

@@ -366,12 +366,50 @@ app.post('/api/orders', async (req, res) => {
       customerPhone,
       deliveryAddress,
       items,
-      subtotal,
-      discount,
-      shipping,
-      total,
+      couponCode,
       paymentMethod,
     } = req.body;
+
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ error: 'Order must contain at least one item' });
+    }
+
+    // Recalculate subtotal from authoritative database prices
+    let serverSubtotal = 0;
+    const verifiedItems = [];
+    for (const it of items) {
+      const qty = Math.max(1, parseInt(it.quantity || 1, 10));
+      const prodId = it.product?.id || it.id;
+      const dbProd = prodId ? await get('SELECT id, name, price FROM products WHERE id = ?', [prodId]) : null;
+      const unitPrice = dbProd ? Number(dbProd.price) : Math.max(0, Number(it.price || it.product?.price || 0));
+      serverSubtotal += Math.round(unitPrice) * qty;
+      verifiedItems.push({
+        id: prodId || null,
+        name: dbProd ? dbProd.name : (it.name || it.product?.name || 'Jewellery Item'),
+        price: Math.round(unitPrice),
+        size: it.size || null,
+        quantity: qty,
+      });
+    }
+
+    // Validate coupon against coupons table (never force a discount)
+    let serverDiscount = 0;
+    if (couponCode && String(couponCode).trim()) {
+      const cleanCode = String(couponCode).trim().toUpperCase();
+      const coupon = await get('SELECT * FROM coupons WHERE UPPER(code) = ? AND is_active = 1', [cleanCode]);
+      if (coupon && serverSubtotal >= Number(coupon.min_order || 0)) {
+        serverDiscount =
+          coupon.discount_type === 'percent'
+            ? Math.min(serverSubtotal, Math.round((serverSubtotal * Number(coupon.discount_value)) / 100))
+            : Math.min(serverSubtotal, Math.round(Number(coupon.discount_value)));
+      }
+    }
+
+    // Shipping threshold from store_settings
+    const thresholdRow = await get("SELECT value FROM store_settings WHERE `key` = 'free_shipping_threshold'");
+    const freeThreshold = parseFloat(thresholdRow?.value || '1000');
+    const serverShipping = serverSubtotal === 0 || serverSubtotal >= freeThreshold ? 0 : 99;
+    const serverTotal = Math.max(0, serverSubtotal - serverDiscount + serverShipping);
 
     const orderId = 'SMOL-' + Math.floor(1000 + Math.random() * 9000);
     const createdAt = new Date().toISOString().slice(0, 19).replace('T', ' ');
@@ -387,29 +425,25 @@ app.post('/api/orders', async (req, res) => {
         customerEmail || 'customer@email.com',
         customerPhone || '+91 98765 43210',
         JSON.stringify(deliveryAddress || {}),
-        JSON.stringify(items || []),
-        parseFloat(subtotal || 0),
-        parseFloat(discount || 0),
-        parseFloat(shipping || 0),
-        parseFloat(total || 0),
+        JSON.stringify(verifiedItems),
+        serverSubtotal,
+        serverDiscount,
+        serverShipping,
+        serverTotal,
         paymentMethod || 'UPI',
         createdAt,
       ]
     );
 
     // Deduct inventory
-    if (Array.isArray(items)) {
-      for (const it of items) {
-        const qty = parseInt(it.quantity || 1, 10);
-        const prodId = it.product?.id || it.id;
-        if (prodId) {
-          await run(
-            `UPDATE products
-             SET stock_quantity = CASE WHEN stock_quantity > ? THEN stock_quantity - ? ELSE 0 END
-             WHERE id = ?`,
-            [qty, qty, prodId]
-          );
-        }
+    for (const it of verifiedItems) {
+      if (it.id) {
+        await run(
+          `UPDATE products
+           SET stock_quantity = CASE WHEN stock_quantity > ? THEN stock_quantity - ? ELSE 0 END
+           WHERE id = ?`,
+          [it.quantity, it.quantity, it.id]
+        );
       }
     }
 
@@ -466,7 +500,119 @@ app.put('/api/settings', async (req, res) => {
 });
 
 // ==========================================
-// 7. ANALYTICS / STATS FOR ADMIN DASHBOARD
+// 7. COUPONS API (Admin-Controlled, No Forced Coupons)
+// ==========================================
+app.get('/api/coupons', async (req, res) => {
+  try {
+    const rows = await query('SELECT * FROM coupons ORDER BY created_at DESC');
+    res.json(rows);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post('/api/coupons', async (req, res) => {
+  try {
+    const { code, discount_type, discount_value, min_order, is_active } = req.body;
+    const cleanCode = String(code || '').trim().toUpperCase();
+    const val = parseFloat(discount_value);
+    if (!cleanCode || Number.isNaN(val) || val <= 0) {
+      return res.status(400).json({ error: 'Valid coupon code and positive discount value are required' });
+    }
+    const existing = await get('SELECT id FROM coupons WHERE UPPER(code) = ?', [cleanCode]);
+    if (existing) {
+      return res.status(409).json({ error: `Coupon code "${cleanCode}" already exists` });
+    }
+
+    const id = 'cpn-' + Date.now();
+    const createdAt = new Date().toISOString().slice(0, 19).replace('T', ' ');
+    await run(
+      `INSERT INTO coupons (id, code, discount_type, discount_value, min_order, is_active, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [
+        id,
+        cleanCode,
+        discount_type === 'percent' ? 'percent' : 'flat',
+        val,
+        Math.max(0, parseFloat(min_order || 0)),
+        is_active !== undefined ? (is_active ? 1 : 0) : 1,
+        createdAt,
+      ]
+    );
+    const created = await get('SELECT * FROM coupons WHERE id = ?', [id]);
+    res.status(201).json(created);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.put('/api/coupons/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { code, discount_type, discount_value, min_order, is_active } = req.body;
+    await run(
+      `UPDATE coupons
+       SET code = COALESCE(?, code),
+           discount_type = COALESCE(?, discount_type),
+           discount_value = COALESCE(?, discount_value),
+           min_order = COALESCE(?, min_order),
+           is_active = COALESCE(?, is_active)
+       WHERE id = ?`,
+      [
+        code !== undefined ? String(code).trim().toUpperCase() : null,
+        discount_type !== undefined ? (discount_type === 'percent' ? 'percent' : 'flat') : null,
+        discount_value !== undefined ? parseFloat(discount_value) : null,
+        min_order !== undefined ? Math.max(0, parseFloat(min_order)) : null,
+        is_active !== undefined ? (is_active ? 1 : 0) : null,
+        id,
+      ]
+    );
+    const updated = await get('SELECT * FROM coupons WHERE id = ?', [id]);
+    res.json(updated);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.delete('/api/coupons/:id', async (req, res) => {
+  try {
+    await run('DELETE FROM coupons WHERE id = ?', [req.params.id]);
+    res.json({ success: true });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post('/api/coupons/validate', async (req, res) => {
+  try {
+    const { code, subtotal } = req.body;
+    const cleanCode = String(code || '').trim().toUpperCase();
+    const sub = Math.max(0, parseFloat(subtotal || 0));
+
+    const coupon = await get('SELECT * FROM coupons WHERE UPPER(code) = ? AND is_active = 1', [cleanCode]);
+    if (!coupon) {
+      return res.status(404).json({ valid: false, error: 'Invalid or inactive coupon code' });
+    }
+    if (sub < Number(coupon.min_order || 0)) {
+      return res.status(400).json({
+        valid: false,
+        error: `Minimum order of ₹${Number(coupon.min_order).toLocaleString('en-IN')} required for ${coupon.code}`,
+      });
+    }
+
+    const discount =
+      coupon.discount_type === 'percent'
+        ? Math.min(sub, Math.round((sub * Number(coupon.discount_value)) / 100))
+        : Math.min(sub, Math.round(Number(coupon.discount_value)));
+
+    res.json({ valid: true, coupon, discount });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ==========================================
+// 8. ANALYTICS / STATS FOR ADMIN DASHBOARD
 // ==========================================
 app.get('/api/stats', async (req, res) => {
   try {

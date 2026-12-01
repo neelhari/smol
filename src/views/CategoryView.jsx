@@ -39,13 +39,10 @@ export default function CategoryView() {
 
   // Filter & Sort Products
   const filteredProducts = useMemo(() => {
-    let result = products.filter((p) => p.category === activeCategory);
-
-    // If category has few items and no search query, include others so catalog feels rich
-    if (!localSearch.trim() && result.length < 4) {
-      const rest = products.filter((p) => p.category !== activeCategory);
-      result = [...result, ...rest.slice(0, 4 - result.length)];
-    }
+    let result =
+      activeCategory === 'collections'
+        ? [...products]
+        : products.filter((p) => p.category === activeCategory);
 
     // Search filter (searches across all products if typing)
     if (localSearch.trim()) {

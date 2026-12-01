@@ -43,7 +43,7 @@ export default function CheckoutView() {
   const [promoInput, setPromoInput] = useState('');
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [isOrderPlaced, setIsOrderPlaced] = useState(false);
-  const [confirmedOrderId, setConfirmedOrderId] = useState(null);
+  const [confirmedOrder, setConfirmedOrder] = useState(null);
 
   const handleSelectSavedAddress = (addr) => {
     setSelectedAddressId(addr.id);
@@ -54,13 +54,13 @@ export default function CheckoutView() {
     showToast(`Loaded ${addr.type} address`);
   };
 
-  const handleApplyPromo = (e) => {
+  const handleApplyPromo = async (e) => {
     e.preventDefault();
     if (!promoInput.trim()) {
       showToast('Enter a promo code');
       return;
     }
-    const ok = applyCouponCode(promoInput.trim());
+    const ok = await applyCouponCode(promoInput.trim());
     if (ok) setPromoInput('');
   };
 
@@ -87,7 +87,7 @@ export default function CheckoutView() {
 
     setIsProcessingPayment(false);
     if (saved) {
-      setConfirmedOrderId(saved.id);
+      setConfirmedOrder(saved);
       setIsOrderPlaced(true);
     }
   };
@@ -100,7 +100,7 @@ export default function CheckoutView() {
         </div>
         <div>
           <span className="text-[10px] font-medium text-rustic uppercase tracking-[0.22em]">
-            Order Confirmed #{confirmedOrderId || 'SMOL-8842'}
+            Order Confirmed #{confirmedOrder?.id || 'SMOL-8842'}
           </span>
           <h2 className="font-serif text-3xl sm:text-4xl font-normal text-stone-charcoal mt-1">
             Thank you, <span className="italic">{firstName || 'Sri Latha'}</span>
@@ -121,7 +121,7 @@ export default function CheckoutView() {
           </div>
           <div className="flex justify-between text-sm border-t border-warm-cream pt-3 font-serif text-stone-charcoal">
             <span>Amount Paid</span>
-            <span>₹{cartCalculations.total.toLocaleString('en-IN')}</span>
+            <span>₹{Number(confirmedOrder?.total || 0).toLocaleString('en-IN')}</span>
           </div>
         </div>
 
@@ -371,7 +371,7 @@ export default function CheckoutView() {
                   type="text"
                   value={promoInput}
                   onChange={(e) => setPromoInput(e.target.value)}
-                  placeholder={`Promo code (try ${storeSettings.coupon_code || 'SMOL600'})`}
+                  placeholder="Promo code"
                   className="flex-1 bg-ivory/70 border border-warm-cream px-3.5 py-2.5 text-xs text-stone-charcoal placeholder:text-rustic/70 outline-none focus:border-burgundy rounded-none min-w-0"
                 />
                 <button
@@ -386,7 +386,7 @@ export default function CheckoutView() {
                 <div className="mt-2 flex items-center justify-between text-[11px] text-burgundy">
                   <span>
                     Code <strong>{appliedCoupon.code}</strong> applied (−₹
-                    {appliedCoupon.discount.toLocaleString('en-IN')})
+                    {cartCalculations.discount.toLocaleString('en-IN')})
                   </span>
                   <button
                     type="button"

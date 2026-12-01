@@ -22,6 +22,7 @@ export default function CartView() {
     appliedCoupon,
     applyCouponCode,
     removeCoupon,
+    coupons,
     setCurrentView,
     setSelectedProduct,
   } = useShop();
@@ -29,12 +30,16 @@ export default function CartView() {
   const [couponInput, setCouponInput] = useState('');
   const [showCouponModal, setShowCouponModal] = useState(false);
 
-  const handleApplyCoupon = (e) => {
+  const activeCoupons = (coupons || []).filter((c) => c.is_active);
+
+  const handleApplyCoupon = async (e) => {
     e.preventDefault();
     if (couponInput.trim()) {
-      applyCouponCode(couponInput.trim());
-      setCouponInput('');
-      setShowCouponModal(false);
+      const ok = await applyCouponCode(couponInput.trim());
+      if (ok) {
+        setCouponInput('');
+        setShowCouponModal(false);
+      }
     }
   };
 
@@ -205,7 +210,7 @@ export default function CartView() {
                 </span>
                 {appliedCoupon ? (
                   <span className="text-[11px] text-green-700 font-medium">
-                    Saving ₹{appliedCoupon.discount} on this order!
+                    Saving ₹{cartCalculations.discount.toLocaleString('en-IN')} on this order!
                   </span>
                 ) : (
                   <span className="text-[11px] text-rustic">Have a promo code? Enter here</span>
@@ -302,7 +307,7 @@ export default function CartView() {
                 autoFocus
                 value={couponInput}
                 onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
-                placeholder="Enter code (e.g. SMOL600)"
+                placeholder="Enter promo code"
                 className="w-full bg-white border border-warm-cream rounded-2xl py-2.5 px-4 text-sm font-semibold tracking-wider text-stone-charcoal outline-none focus:border-burgundy"
               />
               <div className="flex gap-2">
@@ -322,22 +327,34 @@ export default function CartView() {
               </div>
             </form>
 
-            {/* Quick Suggestions */}
+            {/* Available Coupons from Admin Database */}
             <div className="pt-2 border-t border-warm-cream/60 space-y-2">
               <span className="text-[11px] font-semibold text-rustic uppercase">Available Coupons</span>
-              <div
-                onClick={() => {
-                  applyCouponCode('SMOL600');
-                  setShowCouponModal(false);
-                }}
-                className="p-2.5 bg-butter/60 hover:bg-butter rounded-xl border border-dashed border-burgundy/40 flex items-center justify-between cursor-pointer"
-              >
-                <div>
-                  <span className="text-xs font-bold text-burgundy tracking-wider">SMOL600</span>
-                  <p className="text-[10px] text-rustic">Save ₹600 on fine jewellery</p>
-                </div>
-                <span className="text-xs font-semibold text-burgundy">Tap to apply</span>
-              </div>
+              {activeCoupons.length === 0 ? (
+                <p className="text-[11px] text-rustic">No active coupons available right now.</p>
+              ) : (
+                activeCoupons.map((cpn) => (
+                  <div
+                    key={cpn.id}
+                    onClick={async () => {
+                      const ok = await applyCouponCode(cpn.code);
+                      if (ok) setShowCouponModal(false);
+                    }}
+                    className="p-2.5 bg-butter/60 hover:bg-butter rounded-xl border border-dashed border-burgundy/40 flex items-center justify-between cursor-pointer"
+                  >
+                    <div>
+                      <span className="text-xs font-bold text-burgundy tracking-wider">{cpn.code}</span>
+                      <p className="text-[10px] text-rustic">
+                        {cpn.discount_type === 'percent'
+                          ? `${cpn.discount_value}% OFF`
+                          : `Save ₹${Number(cpn.discount_value).toLocaleString('en-IN')}`}
+                        {Number(cpn.min_order) > 0 ? ` • Min order ₹${Number(cpn.min_order).toLocaleString('en-IN')}` : ''}
+                      </p>
+                    </div>
+                    <span className="text-xs font-semibold text-burgundy">Tap to apply</span>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         </div>

@@ -16,10 +16,11 @@ export function ShopProvider({ children }) {
   const [activeCategory, setActiveCategory] = useState('rings');
   const [selectedProduct, setSelectedProduct] = useState(PRODUCTS[0]);
 
-  // States initialized with rich default data (Always works on Vercel, Local, Netlify)
+  // Data States
   const [products, setProducts] = useState(PRODUCTS);
   const [categories, setCategories] = useState(CATEGORIES);
   const [banners, setBanners] = useState(INITIAL_BANNERS);
+  const [coupons, setCoupons] = useState([]);
   const [orders, setOrders] = useState(MOCK_USER.orders);
   const [storeSettings, setStoreSettings] = useState(INITIAL_SETTINGS);
   const [isLoading, setIsLoading] = useState(false);
@@ -32,14 +33,13 @@ export function ShopProvider({ children }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [toastMessage, setToastMessage] = useState(null);
 
-  // E-commerce cart & wishlist
+  // E-commerce cart & wishlist (Zero forced coupons!)
   const [wishlist, setWishlist] = useState(['classic-solitaire-ring', 'floral-drop-earrings']);
   const [cart, setCart] = useState(INITIAL_CART_ITEMS);
-  const [appliedCoupon, setAppliedCoupon] = useState({ code: 'SMOL600', discount: 600 });
+  const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [selectedAddressId, setSelectedAddressId] = useState('addr-1');
   const [userAddresses, setUserAddresses] = useState(MOCK_USER.addresses);
 
-  // Toast Helper
   const showToast = (msg) => {
     setToastMessage(msg);
     setTimeout(() => {
@@ -47,7 +47,6 @@ export function ShopProvider({ children }) {
     }, 2800);
   };
 
-  // Safe fetch helper: only updates state if response is valid and non-empty
   const loadDatabaseData = async () => {
     try {
       const fetchJson = async (url) => {
@@ -56,19 +55,19 @@ export function ShopProvider({ children }) {
           if (!res.ok) return null;
           return await res.json();
         } catch {
-          return null; // Return null if network / 404 (e.g. Vercel static)
+          return null;
         }
       };
 
-      const [prodsRes, catsRes, bansRes, setsRes, ordsRes] = await Promise.all([
+      const [prodsRes, catsRes, bansRes, setsRes, ordsRes, cpnsRes] = await Promise.all([
         fetchJson('/api/products'),
         fetchJson('/api/categories'),
         fetchJson('/api/banners'),
         fetchJson('/api/settings'),
         fetchJson('/api/orders'),
+        fetchJson('/api/coupons'),
       ]);
 
-      // Only overwrite if API returned valid data
       if (Array.isArray(prodsRes) && prodsRes.length > 0) {
         setProducts(prodsRes);
         if (!selectedProduct) setSelectedProduct(prodsRes[0]);
@@ -81,15 +80,12 @@ export function ShopProvider({ children }) {
       }
       if (setsRes && Object.keys(setsRes).length > 0) {
         setStoreSettings((prev) => ({ ...prev, ...setsRes }));
-        if (setsRes.coupon_code && setsRes.coupon_discount) {
-          setAppliedCoupon({
-            code: setsRes.coupon_code,
-            discount: parseFloat(setsRes.coupon_discount) || 600,
-          });
-        }
       }
       if (Array.isArray(ordsRes) && ordsRes.length > 0) {
         setOrders(ordsRes);
+      }
+      if (Array.isArray(cpnsRes)) {
+        setCoupons(cpnsRes);
       }
     } catch (err) {
       console.warn('API sync silent fallback to built-in catalogue:', err);
@@ -107,10 +103,9 @@ export function ShopProvider({ children }) {
       if (exists) {
         showToast('Removed from Wishlist');
         return prev.filter((id) => id !== productId);
-      } else {
-        showToast('Added to Wishlist ✨');
-        return [...prev, productId];
       }
+      showToast('Added to Wishlist ✨');
+      return [...prev, productId];
     });
   };
 
@@ -118,24 +113,24 @@ export function ShopProvider({ children }) {
 
   // Cart actions
   const addToCart = (product, size = null, quantity = 1) => {
+    const qty = Math.max(1, Number(quantity) || 1);
     setCart((prev) => {
       const existingIndex = prev.findIndex(
         (item) => item.product.id === product.id && item.size === size
       );
       if (existingIndex > -1) {
         const next = [...prev];
-        next[existingIndex].quantity += quantity;
+        next[existingIndex] = { ...next[existingIndex], quantity: next[existingIndex].quantity + qty };
         return next;
-      } else {
-        return [...prev, { product, size, quantity }];
       }
+      return [...prev, { product, size, quantity: qty }];
     });
     showToast(`Added ${product.name} to Bag`);
   };
 
   const updateCartQuantity = (productId, size, delta) => {
-    setCart((prev) => {
-      return prev
+    setCart((prev) =>
+      prev
         .map((item) => {
           if (item.product.id === productId && item.size === size) {
             const newQty = item.quantity + delta;
@@ -143,8 +138,8 @@ export function ShopProvider({ children }) {
           }
           return item;
         })
-        .filter(Boolean);
-    });
+        .filter(Boolean)
+    );
   };
 
   const removeFromCart = (productId, size) => {
@@ -154,62 +149,91 @@ export function ShopProvider({ children }) {
     showToast('Item removed from Bag');
   };
 
-  // Cart calculations
+  // Exact Cart Calculations (no forced discounts, no negative totals)
   const cartCalculations = useMemo(() => {
-    const subtotal = cart.reduce((acc, item) => acc + item.product.price * item.quantity, 0);
-    const discount = appliedCoupon ? Math.min(appliedCoupon.discount, subtotal) : 0;
+    const subtotal = cart.reduce(
+      (acc, item) => acc + Math.round(Number(item.product.price || 0)) * Number(item.quantity || 1),
+      0
+    );
+
+    let discount = 0;
+    if (appliedCoupon && subtotal > 0) {
+      const minOrder = Number(appliedCoupon.min_order || 0);
+      if (subtotal >= minOrder) {
+        const val = Number(appliedCoupon.discount_value ?? appliedCoupon.discount ?? 0);
+        discount =
+          appliedCoupon.discount_type === 'percent'
+            ? Math.min(subtotal, Math.round((subtotal * val) / 100))
+            : Math.min(subtotal, Math.round(val));
+      }
+    }
+
     const threshold = parseFloat(storeSettings.free_shipping_threshold) || 1000;
-    const shipping = subtotal >= threshold || subtotal === 0 ? 0 : 99;
+    const shipping = subtotal === 0 || subtotal >= threshold ? 0 : 99;
     const total = Math.max(0, subtotal - discount + shipping);
-    const totalItems = cart.reduce((acc, item) => acc + item.quantity, 0);
+    const totalItems = cart.reduce((acc, item) => acc + Number(item.quantity || 1), 0);
+
     return { subtotal, discount, shipping, total, totalItems };
   }, [cart, appliedCoupon, storeSettings]);
 
-  // Place order directly into DB, or graceful client fallback on Vercel
+  // Place order directly into DB
   const placeOrder = async ({ customerName, customerEmail, customerPhone, deliveryAddress, paymentMethod }) => {
-    const orderId = 'SMOL-' + Math.floor(1000 + Math.random() * 9000);
-    const orderData = {
-      id: orderId,
-      customer_name: customerName || MOCK_USER.name,
-      customer_email: customerEmail || MOCK_USER.email,
-      customer_phone: customerPhone || MOCK_USER.phone,
+    const activeCouponCode =
+      appliedCoupon && cartCalculations.discount > 0 ? appliedCoupon.code : null;
+
+    const orderPayload = {
+      customerName: customerName || MOCK_USER.name,
+      customerEmail: customerEmail || MOCK_USER.email,
+      customerPhone: customerPhone || MOCK_USER.phone,
       deliveryAddress: deliveryAddress || userAddresses[0],
       items: cart.map((i) => ({
+        id: i.product.id,
         name: i.product.name,
-        price: i.product.price,
+        price: Math.round(Number(i.product.price)),
         size: i.size,
-        quantity: i.quantity,
+        quantity: Number(i.quantity || 1),
       })),
-      subtotal: cartCalculations.subtotal,
-      discount: cartCalculations.discount,
-      shipping: cartCalculations.shipping,
-      total: cartCalculations.total,
-      payment_method: paymentMethod || 'UPI / GPay',
-      status: 'Confirmed',
-      created_at: new Date().toISOString(),
+      couponCode: activeCouponCode,
+      paymentMethod: paymentMethod || 'UPI',
     };
 
     try {
       const res = await fetch('/api/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(orderData),
+        body: JSON.stringify(orderPayload),
       });
 
       if (res.ok) {
         const saved = await res.json();
         setCart([]);
-        loadDatabaseData();
+        setAppliedCoupon(null);
+        await loadDatabaseData();
         return saved;
       }
     } catch {
-      // Offline / Vercel static fallback
+      // Offline fallback
     }
 
-    // Save in local state so client showcase works without failure
-    setOrders((prev) => [orderData, ...prev]);
+    const fallbackOrder = {
+      id: 'SMOL-' + Math.floor(1000 + Math.random() * 9000),
+      customer_name: orderPayload.customerName,
+      customer_email: orderPayload.customerEmail,
+      customer_phone: orderPayload.customerPhone,
+      deliveryAddress: orderPayload.deliveryAddress,
+      items: orderPayload.items,
+      subtotal: cartCalculations.subtotal,
+      discount: cartCalculations.discount,
+      shipping: cartCalculations.shipping,
+      total: cartCalculations.total,
+      payment_method: orderPayload.paymentMethod,
+      status: 'Confirmed',
+      created_at: new Date().toISOString(),
+    };
+    setOrders((prev) => [fallbackOrder, ...prev]);
     setCart([]);
-    return orderData;
+    setAppliedCoupon(null);
+    return fallbackOrder;
   };
 
   // Navigation helpers
@@ -230,17 +254,46 @@ export function ShopProvider({ children }) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const applyCouponCode = (code) => {
-    const activeCode = storeSettings.coupon_code || 'SMOL600';
-    const activeDisc = parseFloat(storeSettings.coupon_discount) || 600;
-
-    if (code.toUpperCase() === activeCode.toUpperCase()) {
-      setAppliedCoupon({ code: activeCode.toUpperCase(), discount: activeDisc });
-      showToast(`Coupon applied: ₹${activeDisc} OFF!`);
-      return true;
-    } else {
-      showToast('Invalid Coupon Code');
+  // Validate coupon strictly against Admin-created coupons in DB
+  const applyCouponCode = async (code) => {
+    const cleanCode = String(code || '').trim().toUpperCase();
+    if (!cleanCode) {
+      showToast('Please enter a coupon code');
       return false;
+    }
+
+    try {
+      const res = await fetch('/api/coupons/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: cleanCode, subtotal: cartCalculations.subtotal }),
+      });
+      const data = await res.json();
+      if (res.ok && data.valid && data.coupon) {
+        setAppliedCoupon({ ...data.coupon, discount: data.discount });
+        showToast(`Coupon ${data.coupon.code} applied: ₹${data.discount.toLocaleString('en-IN')} OFF!`);
+        return true;
+      }
+      showToast(data.error || 'Invalid or inactive coupon code');
+      return false;
+    } catch {
+      // Offline fallback against loaded coupons
+      const match = coupons.find((c) => c.code.toUpperCase() === cleanCode && c.is_active);
+      if (!match) {
+        showToast('Invalid or inactive coupon code');
+        return false;
+      }
+      if (cartCalculations.subtotal < Number(match.min_order || 0)) {
+        showToast(`Minimum order ₹${Number(match.min_order).toLocaleString('en-IN')} required`);
+        return false;
+      }
+      const disc =
+        match.discount_type === 'percent'
+          ? Math.min(cartCalculations.subtotal, Math.round((cartCalculations.subtotal * Number(match.discount_value)) / 100))
+          : Math.min(cartCalculations.subtotal, Math.round(Number(match.discount_value)));
+      setAppliedCoupon({ ...match, discount: disc });
+      showToast(`Coupon ${match.code} applied: ₹${disc.toLocaleString('en-IN')} OFF!`);
+      return true;
     }
   };
 
@@ -261,6 +314,7 @@ export function ShopProvider({ children }) {
         products,
         categories,
         banners,
+        coupons,
         orders,
         storeSettings,
         refreshData: loadDatabaseData,

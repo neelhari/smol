@@ -99,6 +99,18 @@ export async function initDatabase() {
         );
       `);
 
+      await mysqlPool.query(`
+        CREATE TABLE IF NOT EXISTS coupons (
+          id VARCHAR(191) PRIMARY KEY,
+          code VARCHAR(100) NOT NULL UNIQUE,
+          discount_type VARCHAR(50) NOT NULL DEFAULT 'flat',
+          discount_value DOUBLE NOT NULL,
+          min_order DOUBLE DEFAULT 0,
+          is_active TINYINT DEFAULT 1,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+      `);
+
       console.log(`Connected to Hostinger MySQL database: ${process.env.DB_NAME}`);
     }
   } else {
@@ -170,6 +182,16 @@ export async function initDatabase() {
         CREATE TABLE IF NOT EXISTS store_settings (
           \`key\` TEXT PRIMARY KEY,
           value TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS coupons (
+          id TEXT PRIMARY KEY,
+          code TEXT NOT NULL UNIQUE,
+          discount_type TEXT NOT NULL DEFAULT 'flat',
+          discount_value REAL NOT NULL,
+          min_order REAL DEFAULT 0,
+          is_active INTEGER DEFAULT 1,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         );
       `);
 

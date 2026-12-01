@@ -16,8 +16,9 @@ import {
 import { useShop } from '../context/ShopContext';
 
 export default function AccountView() {
-  const { user, setCurrentView, wishlist, showToast } = useShop();
+  const { user, orders, coupons, setCurrentView, wishlist, showToast } = useShop();
   const [activeSection, setActiveSection] = useState(null); // 'orders' | 'addresses' | null
+  const activeCoupons = (coupons || []).filter((c) => c.is_active);
 
   const menuItems = [
     {
@@ -53,7 +54,12 @@ export default function AccountView() {
       title: 'Offers & Coupons',
       subtitle: 'View available offers',
       icon: Gift,
-      action: () => showToast('Promo code SMOL600 is currently active!'),
+      action: () =>
+        showToast(
+          activeCoupons.length > 0
+            ? `Active coupon: ${activeCoupons.map((c) => c.code).join(', ')}`
+            : 'No active coupon codes right now'
+        ),
     },
     {
       id: 'support',
@@ -113,17 +119,20 @@ export default function AccountView() {
               Close
             </button>
           </div>
-          {user.orders.map((order) => (
+          {(orders && orders.length > 0 ? orders : user.orders).map((order) => (
             <div
               key={order.id}
               className="p-3 bg-butter/30 rounded-2xl border border-warm-cream flex items-center justify-between text-xs"
             >
               <div>
                 <span className="font-bold text-stone-charcoal">{order.id}</span>
-                <p className="text-[11px] text-rustic">{order.date} • {order.itemsCount} Items</p>
+                <p className="text-[11px] text-rustic">
+                  {order.created_at ? order.created_at.slice(0, 10) : order.date} •{' '}
+                  {Array.isArray(order.items) ? order.items.length : order.itemsCount || 1} Items
+                </p>
               </div>
               <div className="text-right">
-                <span className="font-bold text-stone-charcoal">₹{order.total.toLocaleString('en-IN')}</span>
+                <span className="font-bold text-stone-charcoal">₹{Number(order.total || 0).toLocaleString('en-IN')}</span>
                 <span className="block text-[10px] text-green-700 font-semibold">{order.status}</span>
               </div>
             </div>

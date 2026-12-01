@@ -442,8 +442,6 @@ export const INITIAL_BANNERS = [
 ];
 
 export const INITIAL_SETTINGS = {
-  coupon_code: 'SMOL600',
-  coupon_discount: '600',
   free_shipping_threshold: '1000',
   store_name: 'SMOL — Beauty Beyond Trends',
   support_phone: '+91 98765 43210',
