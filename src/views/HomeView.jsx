@@ -437,46 +437,46 @@ export default function HomeView() {
         </div>
       </section>
 
-      {/* 8. HALF-IMAGE, HALF-TEXT SPLIT BANNER (Right before Footer) */}
-      <section className="w-full grid grid-cols-1 md:grid-cols-2 border-t border-warm-cream/80 overflow-hidden">
-        {/* Left Half: Edge-to-Edge Lifestyle Jewellery Photo */}
-        <div className="relative aspect-[4/3] md:aspect-auto md:min-h-[380px] lg:min-h-[420px] bg-stone-charcoal overflow-hidden">
+      {/* 8. HALF-IMAGE, HALF-TEXT SPLIT BANNER (Right before Footer — compact standard banner height) */}
+      <section className="w-full grid grid-cols-1 md:grid-cols-2 md:h-[260px] lg:h-[290px] border-t border-warm-cream/80 overflow-hidden">
+        {/* Left Half: Edge-to-Edge Jewellery Close-up */}
+        <div className="relative h-[155px] sm:h-[200px] md:h-full bg-stone-charcoal overflow-hidden">
           <img
             src="/assets/products/minimal-necklace.jpg"
             alt="The Inner Circle — Fine Gold Jewellery"
-            className="w-full h-full object-cover object-center"
+            className="w-full h-full object-cover object-[center_78%]"
           />
         </div>
 
         {/* Right Half: Solid Brand Burgundy Panel with Editorial Copy & Subscribe */}
-        <div className="bg-burgundy text-butter flex items-center px-6 sm:px-12 lg:px-16 py-12 sm:py-16">
-          <div className="w-full max-w-md space-y-4">
-            <span className="text-[10px] sm:text-[11px] uppercase tracking-[0.24em] font-medium text-golden block">
+        <div className="bg-burgundy text-butter flex items-center px-5 sm:px-10 lg:px-14 py-6 sm:py-8 md:py-0">
+          <div className="w-full max-w-md space-y-2.5 sm:space-y-3">
+            <span className="text-[9px] sm:text-[10px] uppercase tracking-[0.24em] font-medium text-golden block">
               The Inner Circle
             </span>
 
-            <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-normal text-butter leading-[1.08] tracking-tight">
+            <h2 className="font-serif text-2xl sm:text-3xl lg:text-4xl font-normal text-butter leading-[1.08] tracking-tight">
               10% off your <span className="italic">first piece</span>
             </h2>
 
-            <p className="text-xs sm:text-sm text-soft-cream/85 leading-relaxed">
+            <p className="text-[11px] sm:text-xs text-soft-cream/85 leading-relaxed">
               Early access to new drops — including our signature solitaires and everyday 18K gold edits.
             </p>
 
             <form
               onSubmit={handleCircleSubscribe}
-              className="pt-4 border-b border-soft-cream/40 focus-within:border-golden flex items-center justify-between gap-3 pb-2.5 transition-colors"
+              className="pt-2 border-b border-soft-cream/40 focus-within:border-golden flex items-center justify-between gap-3 pb-2 transition-colors"
             >
               <input
                 type="email"
                 value={circleEmail}
                 onChange={(e) => setCircleEmail(e.target.value)}
                 placeholder="Your email address"
-                className="bg-transparent text-xs sm:text-sm text-butter placeholder:text-soft-cream/60 outline-none flex-1 min-w-0"
+                className="bg-transparent text-xs text-butter placeholder:text-soft-cream/60 outline-none flex-1 min-w-0"
               />
               <button
                 type="submit"
-                className="text-[10px] sm:text-[11px] font-semibold tracking-[0.2em] uppercase text-butter hover:text-golden transition shrink-0"
+                className="text-[10px] font-semibold tracking-[0.2em] uppercase text-butter hover:text-golden transition shrink-0"
               >
                 Subscribe
               </button>
