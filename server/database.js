@@ -1,94 +1,222 @@
-import Database from 'better-sqlite3';
+import mysql from 'mysql2/promise';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Persistent SQLite database file in server directory
-const dbPath = path.join(__dirname, '..', 'smol_database.db');
-const db = new Database(dbPath);
+export const useMySQL = Boolean(
+  process.env.DB_HOST && process.env.DB_NAME && process.env.DB_USER
+);
 
-// Enable WAL mode for high performance
-db.pragma('journal_mode = WAL');
+let mysqlPool = null;
+let sqliteDb = null;
 
-// Initialize schema
-db.exec(`
-  CREATE TABLE IF NOT EXISTS banners (
-    id TEXT PRIMARY KEY,
-    type TEXT NOT NULL, -- 'hero', 'new_arrivals', 'timeless', 'spotlight'
-    title TEXT NOT NULL,
-    subtitle TEXT,
-    cta TEXT,
-    image TEXT NOT NULL,
-    target_category TEXT,
-    badge TEXT,
-    sort_order INTEGER DEFAULT 0,
-    is_active INTEGER DEFAULT 1
-  );
+export async function initDatabase() {
+  if (useMySQL) {
+    if (!mysqlPool) {
+      mysqlPool = mysql.createPool({
+        host: process.env.DB_HOST,
+        port: parseInt(process.env.DB_PORT || '3306', 10),
+        database: process.env.DB_NAME,
+        user: process.env.DB_USER,
+        password: process.env.DB_PASSWORD || '',
+        waitForConnections: true,
+        connectionLimit: 10,
+        queueLimit: 0,
+      });
 
-  CREATE TABLE IF NOT EXISTS categories (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    tagline TEXT,
-    description TEXT,
-    image TEXT NOT NULL,
-    item_count INTEGER DEFAULT 0
-  );
+      await mysqlPool.query(`
+        CREATE TABLE IF NOT EXISTS banners (
+          id VARCHAR(191) PRIMARY KEY,
+          type VARCHAR(100) NOT NULL,
+          title VARCHAR(255) NOT NULL,
+          subtitle TEXT,
+          cta VARCHAR(255),
+          image TEXT NOT NULL,
+          target_category VARCHAR(100),
+          badge VARCHAR(255),
+          sort_order INT DEFAULT 0,
+          is_active TINYINT DEFAULT 1
+        );
+      `);
 
-  CREATE TABLE IF NOT EXISTS products (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    subtitle TEXT,
-    category TEXT NOT NULL,
-    price REAL NOT NULL,
-    original_price REAL NOT NULL,
-    discount_percent INTEGER NOT NULL,
-    rating REAL DEFAULT 4.8,
-    reviews_count INTEGER DEFAULT 100,
-    is_bestseller INTEGER DEFAULT 0,
-    is_new INTEGER DEFAULT 0,
-    description TEXT,
-    sizes TEXT, -- JSON array of sizes
-    default_size TEXT,
-    purity TEXT,
-    images TEXT, -- JSON array of image URLs
-    stock_quantity INTEGER DEFAULT 50
-  );
+      await mysqlPool.query(`
+        CREATE TABLE IF NOT EXISTS categories (
+          id VARCHAR(191) PRIMARY KEY,
+          name VARCHAR(255) NOT NULL,
+          tagline VARCHAR(255),
+          description TEXT,
+          image TEXT NOT NULL,
+          item_count INT DEFAULT 0
+        );
+      `);
 
-  CREATE TABLE IF NOT EXISTS orders (
-    id TEXT PRIMARY KEY,
-    customer_name TEXT NOT NULL,
-    customer_email TEXT NOT NULL,
-    customer_phone TEXT,
-    delivery_address TEXT NOT NULL, -- JSON
-    items TEXT NOT NULL, -- JSON array
-    subtotal REAL NOT NULL,
-    discount REAL NOT NULL,
-    shipping REAL NOT NULL,
-    total REAL NOT NULL,
-    payment_method TEXT NOT NULL,
-    status TEXT DEFAULT 'Confirmed', -- 'Pending', 'Confirmed', 'Processing', 'Shipped', 'Delivered', 'Cancelled'
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-  );
+      await mysqlPool.query(`
+        CREATE TABLE IF NOT EXISTS products (
+          id VARCHAR(191) PRIMARY KEY,
+          name VARCHAR(255) NOT NULL,
+          subtitle VARCHAR(255),
+          category VARCHAR(100) NOT NULL,
+          price DOUBLE NOT NULL,
+          original_price DOUBLE NOT NULL,
+          discount_percent INT NOT NULL,
+          rating DOUBLE DEFAULT 4.8,
+          reviews_count INT DEFAULT 100,
+          is_bestseller TINYINT DEFAULT 0,
+          is_new TINYINT DEFAULT 0,
+          description TEXT,
+          sizes TEXT,
+          default_size VARCHAR(100),
+          purity VARCHAR(255),
+          images TEXT,
+          stock_quantity INT DEFAULT 50
+        );
+      `);
 
-  CREATE TABLE IF NOT EXISTS store_settings (
-    key TEXT PRIMARY KEY,
-    value TEXT NOT NULL
-  );
-`);
+      await mysqlPool.query(`
+        CREATE TABLE IF NOT EXISTS orders (
+          id VARCHAR(191) PRIMARY KEY,
+          customer_name VARCHAR(255) NOT NULL,
+          customer_email VARCHAR(255) NOT NULL,
+          customer_phone VARCHAR(100),
+          delivery_address TEXT NOT NULL,
+          items TEXT NOT NULL,
+          subtotal DOUBLE NOT NULL,
+          discount DOUBLE NOT NULL,
+          shipping DOUBLE NOT NULL,
+          total DOUBLE NOT NULL,
+          payment_method VARCHAR(100) NOT NULL,
+          status VARCHAR(100) DEFAULT 'Confirmed',
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+      `);
 
-// Seed function to populate if empty
-export function seedDatabaseIfEmpty() {
-  const productCount = db.prepare('SELECT COUNT(*) as count FROM products').get().count;
+      await mysqlPool.query(`
+        CREATE TABLE IF NOT EXISTS store_settings (
+          \`key\` VARCHAR(191) PRIMARY KEY,
+          value TEXT NOT NULL
+        );
+      `);
+
+      console.log(`Connected to Hostinger MySQL database: ${process.env.DB_NAME}`);
+    }
+  } else {
+    if (!sqliteDb) {
+      const { default: Database } = await import('better-sqlite3');
+      const dbPath = path.join(__dirname, '..', 'smol_database.db');
+      sqliteDb = new Database(dbPath);
+      sqliteDb.pragma('journal_mode = WAL');
+
+      sqliteDb.exec(`
+        CREATE TABLE IF NOT EXISTS banners (
+          id TEXT PRIMARY KEY,
+          type TEXT NOT NULL,
+          title TEXT NOT NULL,
+          subtitle TEXT,
+          cta TEXT,
+          image TEXT NOT NULL,
+          target_category TEXT,
+          badge TEXT,
+          sort_order INTEGER DEFAULT 0,
+          is_active INTEGER DEFAULT 1
+        );
+
+        CREATE TABLE IF NOT EXISTS categories (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          tagline TEXT,
+          description TEXT,
+          image TEXT NOT NULL,
+          item_count INTEGER DEFAULT 0
+        );
+
+        CREATE TABLE IF NOT EXISTS products (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          subtitle TEXT,
+          category TEXT NOT NULL,
+          price REAL NOT NULL,
+          original_price REAL NOT NULL,
+          discount_percent INTEGER NOT NULL,
+          rating REAL DEFAULT 4.8,
+          reviews_count INTEGER DEFAULT 100,
+          is_bestseller INTEGER DEFAULT 0,
+          is_new INTEGER DEFAULT 0,
+          description TEXT,
+          sizes TEXT,
+          default_size TEXT,
+          purity TEXT,
+          images TEXT,
+          stock_quantity INTEGER DEFAULT 50
+        );
+
+        CREATE TABLE IF NOT EXISTS orders (
+          id TEXT PRIMARY KEY,
+          customer_name TEXT NOT NULL,
+          customer_email TEXT NOT NULL,
+          customer_phone TEXT,
+          delivery_address TEXT NOT NULL,
+          items TEXT NOT NULL,
+          subtotal REAL NOT NULL,
+          discount REAL NOT NULL,
+          shipping REAL NOT NULL,
+          total REAL NOT NULL,
+          payment_method TEXT NOT NULL,
+          status TEXT DEFAULT 'Confirmed',
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE TABLE IF NOT EXISTS store_settings (
+          \`key\` TEXT PRIMARY KEY,
+          value TEXT NOT NULL
+        );
+      `);
+
+      console.log('Connected to local SQLite database: smol_database.db');
+    }
+  }
+}
+
+const cleanParams = (params = []) => params.map((p) => (p === undefined ? null : p));
+
+export async function query(sql, params = []) {
+  await initDatabase();
+  const safe = cleanParams(params);
+  if (useMySQL) {
+    const [rows] = await mysqlPool.execute(sql, safe);
+    return rows;
+  }
+  return sqliteDb.prepare(sql).all(...safe);
+}
+
+export async function get(sql, params = []) {
+  await initDatabase();
+  const safe = cleanParams(params);
+  if (useMySQL) {
+    const [rows] = await mysqlPool.execute(sql, safe);
+    return rows[0] || null;
+  }
+  return sqliteDb.prepare(sql).get(...safe) || null;
+}
+
+export async function run(sql, params = []) {
+  await initDatabase();
+  const safe = cleanParams(params);
+  if (useMySQL) {
+    const [result] = await mysqlPool.execute(sql, safe);
+    return result;
+  }
+  return sqliteDb.prepare(sql).run(...safe);
+}
+
+export async function seedDatabaseIfEmpty() {
+  await initDatabase();
+  const countRow = await get('SELECT COUNT(*) as count FROM products');
+  const productCount = Number(countRow?.count || 0);
+
   if (productCount === 0) {
     console.log('Seeding database with initial SMOL jewellery catalogue...');
-
-    // 1. Seed Categories
-    const insertCat = db.prepare(`
-      INSERT INTO categories (id, name, tagline, description, image, item_count)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `);
 
     const categories = [
       { id: 'rings', name: 'Rings', tagline: 'Solitaires & Minimal Bands', description: 'From everyday minimal rings to statement pieces, find your perfect match.', image: '/assets/products/classic-solitaire.jpg', item_count: 48 },
@@ -100,14 +228,11 @@ export function seedDatabaseIfEmpty() {
     ];
 
     for (const c of categories) {
-      insertCat.run(c.id, c.name, c.tagline, c.description, c.image, c.item_count);
+      await run(
+        'INSERT INTO categories (id, name, tagline, description, image, item_count) VALUES (?, ?, ?, ?, ?, ?)',
+        [c.id, c.name, c.tagline, c.description, c.image, c.item_count]
+      );
     }
-
-    // 2. Seed Products
-    const insertProd = db.prepare(`
-      INSERT INTO products (id, name, subtitle, category, price, original_price, discount_percent, rating, reviews_count, is_bestseller, is_new, description, sizes, default_size, purity, images, stock_quantity)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
 
     const products = [
       {
@@ -127,7 +252,7 @@ export function seedDatabaseIfEmpty() {
         default_size: '8',
         purity: '18K Yellow Gold Polish / 925 Silver',
         images: JSON.stringify(['/assets/products/classic-solitaire.jpg', '/assets/products/infinity-gold.jpg', '/assets/products/ad-solitaires.jpg']),
-        stock_quantity: 45
+        stock_quantity: 45,
       },
       {
         id: 'infinity-gold-ring',
@@ -146,7 +271,7 @@ export function seedDatabaseIfEmpty() {
         default_size: '7',
         purity: '18K Gold Vermeil',
         images: JSON.stringify(['/assets/products/infinity-gold.jpg', '/assets/products/classic-solitaire.jpg']),
-        stock_quantity: 32
+        stock_quantity: 32,
       },
       {
         id: 'twist-minimal-ring',
@@ -165,7 +290,7 @@ export function seedDatabaseIfEmpty() {
         default_size: '8',
         purity: '18K Yellow Gold Vermeil',
         images: JSON.stringify(['/assets/products/twist-minimal.jpg', '/assets/products/classic-solitaire.jpg']),
-        stock_quantity: 28
+        stock_quantity: 28,
       },
       {
         id: 'pearl-accent-ring',
@@ -184,7 +309,7 @@ export function seedDatabaseIfEmpty() {
         default_size: '7',
         purity: 'Freshwater Pearl + 18K Gold',
         images: JSON.stringify(['/assets/products/pearl-accent.jpg', '/assets/products/classic-solitaire.jpg']),
-        stock_quantity: 18
+        stock_quantity: 18,
       },
       {
         id: 'floral-drop-earrings',
@@ -203,7 +328,7 @@ export function seedDatabaseIfEmpty() {
         default_size: null,
         purity: '18K Gold Polish with CZ Crystals',
         images: JSON.stringify(['/assets/products/floral-drop.jpg', '/assets/products/minimal-necklace.jpg']),
-        stock_quantity: 40
+        stock_quantity: 40,
       },
       {
         id: 'minimal-gold-necklace',
@@ -222,7 +347,7 @@ export function seedDatabaseIfEmpty() {
         default_size: '16 inch',
         purity: '18K Yellow Gold Vermeil',
         images: JSON.stringify(['/assets/products/minimal-necklace.jpg', '/assets/products/floral-drop.jpg']),
-        stock_quantity: 25
+        stock_quantity: 25,
       },
       {
         id: 'twist-bracelet',
@@ -241,7 +366,7 @@ export function seedDatabaseIfEmpty() {
         default_size: 'Medium (7")',
         purity: '18K Gold Plated Brass',
         images: JSON.stringify(['/assets/products/twist-bracelet.jpg', '/assets/products/sleek-bangle.jpg']),
-        stock_quantity: 20
+        stock_quantity: 20,
       },
       {
         id: 'sleek-engraved-bangle',
@@ -260,112 +385,106 @@ export function seedDatabaseIfEmpty() {
         default_size: '2.6',
         purity: '18K Hallmarked Gold Vermeil',
         images: JSON.stringify(['/assets/products/sleek-bangle.jpg', '/assets/products/twist-bracelet.jpg']),
-        stock_quantity: 15
-      }
+        stock_quantity: 15,
+      },
     ];
 
     for (const p of products) {
-      insertProd.run(
-        p.id, p.name, p.subtitle, p.category, p.price, p.original_price,
-        p.discount_percent, p.rating, p.reviews_count, p.is_bestseller,
-        p.is_new, p.description, p.sizes, p.default_size, p.purity,
-        p.images, p.stock_quantity
+      await run(
+        `INSERT INTO products (id, name, subtitle, category, price, original_price, discount_percent, rating, reviews_count, is_bestseller, is_new, description, sizes, default_size, purity, images, stock_quantity)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          p.id, p.name, p.subtitle, p.category, p.price, p.original_price,
+          p.discount_percent, p.rating, p.reviews_count, p.is_bestseller,
+          p.is_new, p.description, p.sizes, p.default_size, p.purity,
+          p.images, p.stock_quantity,
+        ]
       );
     }
 
-    // 3. Seed Banners
-    const insertBanner = db.prepare(`
-      INSERT INTO banners (id, type, title, subtitle, cta, image, target_category, badge, sort_order, is_active)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-
     const banners = [
-      // Hero Banners
-      { id: 'hero-1', type: 'hero', title: 'Everyday Gold, Made to Stay.', subtitle: 'Elegant jewellery for your everyday moments.', cta: 'Shop the Collection', image: '/assets/homepage-hero-banner.mp4', video: '/assets/homepage-hero-banner.mp4', target_category: 'rings', badge: 'Fine Jewellery', sort_order: 1, is_active: 1 },
+      { id: 'hero-1', type: 'hero', title: 'Everyday Gold, Made to Stay.', subtitle: 'Elegant jewellery for your everyday moments.', cta: 'Shop the Collection', image: '/assets/homepage-hero-banner.mp4', target_category: 'rings', badge: 'Fine Jewellery', sort_order: 1, is_active: 1 },
       { id: 'hero-2', type: 'hero', title: 'The Solitaire Edition.', subtitle: 'Brilliant stones crafted with 18K gold luster.', cta: 'Explore Solitaires', image: 'https://images.unsplash.com/photo-1515562141207-7a88fb7ce338?auto=format&fit=crop&w=1200&q=85', target_category: 'rings', badge: 'Solitaire Edition', sort_order: 2, is_active: 1 },
       { id: 'hero-3', type: 'hero', title: 'Timeless Heritage Edits.', subtitle: 'Modern bridal and signature festive jewellery.', cta: 'View Collections', image: 'https://images.unsplash.com/photo-1599643478518-a784e5dc4c8f?auto=format&fit=crop&w=1200&q=85', target_category: 'collections', badge: 'Festive & Bridal', sort_order: 3, is_active: 1 },
-
-      // New Arrivals Full Banner
       { id: 'banner-new-arrivals', type: 'new_arrivals', title: 'New Arrivals', subtitle: 'Fresh geometric cuts and luminous solitaires designed to be worn on repeat.', cta: 'Explore Now', image: '/assets/products/banner-new-arrivals.jpg', target_category: 'rings', badge: 'Just Dropped', sort_order: 1, is_active: 1 },
-
-      // Timeless Collections Banner
       { id: 'banner-timeless', type: 'timeless', title: 'Timeless Gold Brilliance', subtitle: 'Classic craftsmanship re-imagined for effortless everyday grace.', cta: 'Explore Edit', image: '/assets/banner-timeless-retina.jpg', target_category: 'collections', badge: 'Signature Collection', sort_order: 1, is_active: 1 },
-
-      // 4 Spotlight Ad Cards
       { id: 'spotlight-1', type: 'spotlight', title: 'Solitaire Vault', subtitle: 'Conflict-Free Sparkle', cta: 'Shop Now', image: '/assets/products/ad-solitaires.jpg', target_category: 'rings', badge: null, sort_order: 1, is_active: 1 },
       { id: 'spotlight-2', type: 'spotlight', title: 'Everyday 18K Gold', subtitle: 'Designed to Stay', cta: 'Shop Now', image: '/assets/products/ad-everyday.jpg', target_category: 'earrings', badge: null, sort_order: 2, is_active: 1 },
       { id: 'spotlight-3', type: 'spotlight', title: 'Royal Heritage', subtitle: 'Curated Bridal Edits', cta: 'Shop Now', image: '/assets/products/ad-heritage.jpg', target_category: 'collections', badge: null, sort_order: 3, is_active: 1 },
       { id: 'spotlight-4', type: 'spotlight', title: 'Velvet Gifting', subtitle: 'Signature Packaging', cta: 'Shop Now', image: '/assets/products/ad-gifting.jpg', target_category: 'necklaces', badge: null, sort_order: 4, is_active: 1 },
-
-      // Split Banner (Before Footer) & Category Top Banner
-      { id: 'banner-inner-circle', type: 'inner_circle', title: '10% off your first piece', subtitle: 'Early access to new drops — including our signature solitaires and everyday 18K gold edits.', cta: 'Shop Now', image: '/assets/products/minimal-necklace.jpg', target_category: 'rings', badge: 'The Inner Circle', sort_order: 1, is_active: 1 },
-      { id: 'banner-category-header', type: 'category_banner', title: 'Curated Fine Jewellery', subtitle: 'Handcrafted 18K gold & solitaire designs.', cta: 'Shop Now', image: '/assets/banner-timeless-retina.jpg', target_category: 'rings', badge: 'The Collection', sort_order: 1, is_active: 1 },
     ];
 
     for (const b of banners) {
-      insertBanner.run(b.id, b.type, b.title, b.subtitle, b.cta, b.image, b.target_category, b.badge, b.sort_order, b.is_active);
+      await run(
+        'INSERT INTO banners (id, type, title, subtitle, cta, image, target_category, badge, sort_order, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [b.id, b.type, b.title, b.subtitle, b.cta, b.image, b.target_category, b.badge, b.sort_order, b.is_active]
+      );
     }
 
-    // 4. Seed Store Settings
-    const insertSetting = db.prepare('INSERT INTO store_settings (key, value) VALUES (?, ?)');
-    insertSetting.run('coupon_code', 'SMOL600');
-    insertSetting.run('coupon_discount', '600');
-    insertSetting.run('free_shipping_threshold', '1000');
-    insertSetting.run('store_name', 'SMOL — Beauty Beyond Trends');
-    insertSetting.run('support_phone', '+91 98765 43210');
-    insertSetting.run('support_email', 'support@smoljewellery.com');
+    const defaultSettings = [
+      ['coupon_code', 'SMOL600'],
+      ['coupon_discount', '600'],
+      ['free_shipping_threshold', '1000'],
+      ['store_name', 'SMOL — Beauty Beyond Trends'],
+      ['support_phone', '+91 98765 43210'],
+      ['support_email', 'support@smoljewellery.com'],
+    ];
 
-    // 5. Seed Initial Orders
-    const insertOrder = db.prepare(`
-      INSERT INTO orders (id, customer_name, customer_email, customer_phone, delivery_address, items, subtotal, discount, shipping, total, payment_method, status, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now', '-2 days'))
-    `);
+    for (const [k, v] of defaultSettings) {
+      await run('REPLACE INTO store_settings (`key`, value) VALUES (?, ?)', [k, v]);
+    }
 
-    insertOrder.run(
-      'SMOL-8842',
-      'Sri Latha',
-      'srilatha@email.com',
-      '+91 98765 43210',
-      JSON.stringify({ type: 'Home', line1: 'Plot 45, HMT Colony, Miyapur', city: 'Hyderabad', pincode: '500049', state: 'Telangana' }),
-      JSON.stringify([
-        { id: 'classic-solitaire-ring', name: 'Classic Solitaire Ring', size: 8, quantity: 1, price: 1490 },
-        { id: 'floral-drop-earrings', name: 'Floral Drop Earrings', size: null, quantity: 1, price: 1990 }
-      ]),
-      3480,
-      600,
-      0,
-      2880,
-      'UPI / GPay',
-      'Delivered'
+    const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 19).replace('T', ' ');
+
+    await run(
+      `INSERT INTO orders (id, customer_name, customer_email, customer_phone, delivery_address, items, subtotal, discount, shipping, total, payment_method, status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        'SMOL-8842',
+        'Sri Latha',
+        'srilatha@email.com',
+        '+91 98765 43210',
+        JSON.stringify({ type: 'Home', line1: 'Plot 45, HMT Colony, Miyapur', city: 'Hyderabad', pincode: '500049', state: 'Telangana' }),
+        JSON.stringify([
+          { id: 'classic-solitaire-ring', name: 'Classic Solitaire Ring', size: 8, quantity: 1, price: 1490 },
+          { id: 'floral-drop-earrings', name: 'Floral Drop Earrings', size: null, quantity: 1, price: 1990 },
+        ]),
+        3480, 600, 0, 2880, 'UPI / GPay', 'Delivered', twoDaysAgo,
+      ]
     );
 
-    insertOrder.run(
-      'SMOL-9104',
-      'Ananya Sharma',
-      'ananya.s@gmail.com',
-      '+91 91234 56789',
-      JSON.stringify({ type: 'Home', line1: 'Flat 204, Green Meadows', city: 'Bengaluru', pincode: '560034', state: 'Karnataka' }),
-      JSON.stringify([
-        { id: 'minimal-gold-necklace', name: 'Minimal Gold Necklace', size: '16 inch', quantity: 1, price: 2490 }
-      ]),
-      2490,
-      0,
-      0,
-      2490,
-      'Credit Card',
-      'Processing'
+    await run(
+      `INSERT INTO orders (id, customer_name, customer_email, customer_phone, delivery_address, items, subtotal, discount, shipping, total, payment_method, status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        'SMOL-9104',
+        'Ananya Sharma',
+        'ananya.s@gmail.com',
+        '+91 91234 56789',
+        JSON.stringify({ type: 'Home', line1: 'Flat 204, Green Meadows', city: 'Bengaluru', pincode: '560034', state: 'Karnataka' }),
+        JSON.stringify([
+          { id: 'minimal-gold-necklace', name: 'Minimal Gold Necklace', size: '16 inch', quantity: 1, price: 2490 },
+        ]),
+        2490, 0, 0, 2490, 'Credit Card', 'Processing', twoDaysAgo,
+      ]
     );
 
     console.log('Database successfully seeded with authentic jewellery data!');
   }
 
   // Ensure new banner slots exist even on already-seeded databases
-  const ensureBanner = db.prepare(`
-    INSERT OR IGNORE INTO banners (id, type, title, subtitle, cta, image, target_category, badge, sort_order, is_active)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `);
-  ensureBanner.run('banner-inner-circle', 'inner_circle', '10% off your first piece', 'Early access to new drops — including our signature solitaires and everyday 18K gold edits.', 'Shop Now', '/assets/products/minimal-necklace.jpg', 'rings', 'The Inner Circle', 1, 1);
-  ensureBanner.run('banner-category-header', 'category_banner', 'Curated Fine Jewellery', 'Handcrafted 18K gold & solitaire designs.', 'Shop Now', '/assets/banner-timeless-retina.jpg', 'rings', 'The Collection', 1, 1);
-}
+  const extraBanners = [
+    ['banner-inner-circle', 'inner_circle', '10% off your first piece', 'Early access to new drops — including our signature solitaires and everyday 18K gold edits.', 'Shop Now', '/assets/products/minimal-necklace.jpg', 'rings', 'The Inner Circle', 1, 1],
+    ['banner-category-header', 'category_banner', 'Curated Fine Jewellery', 'Handcrafted 18K gold & solitaire designs.', 'Shop Now', '/assets/banner-timeless-retina.jpg', 'rings', 'The Collection', 1, 1],
+  ];
 
-export default db;
+  for (const b of extraBanners) {
+    const existing = await get('SELECT id FROM banners WHERE id = ?', [b[0]]);
+    if (!existing) {
+      await run(
+        'INSERT INTO banners (id, type, title, subtitle, cta, image, target_category, badge, sort_order, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        b
+      );
+    }
+  }
+}
