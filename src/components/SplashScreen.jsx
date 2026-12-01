@@ -1,7 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ArrowRight } from 'lucide-react';
 
-export default function SplashScreen({ onComplete, autoDismissDuration = 4000 }) {
+export default function SplashScreen({
+  onComplete,
+  autoDismissDuration = 4000,
+  videoSrc = '/assets/spalshscreen.mp4',
+}) {
   const [isVisible, setIsVisible] = useState(true);
   const [isFading, setIsFading] = useState(false);
   const videoRef = useRef(null);
@@ -51,7 +55,7 @@ export default function SplashScreen({ onComplete, autoDismissDuration = 4000 })
         >
           <video
             ref={videoRef}
-            src="/assets/spalshscreen.mp4"
+            src={videoSrc}
             autoPlay
             playsInline
             muted

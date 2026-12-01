@@ -16,7 +16,7 @@ import WishlistView from './views/WishlistView';
 import AdminView from './views/AdminView';
 
 function MainContent() {
-  const { currentView, setCurrentView, toastMessage, showSplash, setShowSplash } = useShop();
+  const { currentView, setCurrentView, toastMessage, showSplash, setShowSplash, storeSettings } = useShop();
 
   // URL routing for admin (/admin, #admin, ?admin)
   useEffect(() => {
@@ -45,9 +45,13 @@ function MainContent() {
 
   return (
     <div className="min-h-screen flex flex-col bg-ivory text-stone-charcoal selection:bg-burgundy selection:text-white">
-      {/* 4-Second Brand Splash Screen with Anti-Watermark Framing */}
-      {showSplash && (
-        <SplashScreen onComplete={() => setShowSplash(false)} />
+      {/* Splash Screen from Database Settings */}
+      {showSplash && storeSettings.splash_enabled !== '0' && (
+        <SplashScreen
+          videoSrc={storeSettings.splash_video || '/assets/spalshscreen.mp4'}
+          autoDismissDuration={parseInt(storeSettings.splash_duration || '4000', 10)}
+          onComplete={() => setShowSplash(false)}
+        />
       )}
 
       {/* Navbar with Sticky Announcement & Mobile/Desktop header */}

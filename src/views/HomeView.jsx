@@ -11,12 +11,14 @@ import {
 } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 import ProductCard from '../components/ProductCard';
+import { renderEditorialTitle } from '../utils/editorialText';
 
 export default function HomeView() {
   const {
     categories,
     products,
     banners,
+    storeSettings,
     setActiveCategory,
   } = useShop();
 
@@ -168,17 +170,17 @@ export default function HomeView() {
         <div className="flex items-end justify-between px-1">
           <div>
             <span className="text-[10px] sm:text-[11px] uppercase tracking-[0.22em] font-medium text-rustic block mb-1">
-              The Collections
+              {storeSettings.heading_categories_eyebrow || 'The Collections'}
             </span>
             <h2 className="font-serif text-2xl sm:text-4xl font-normal text-stone-charcoal tracking-tight leading-none">
-              Curated <span className="italic">Categories</span>
+              {renderEditorialTitle(storeSettings.heading_categories_title || 'Curated *Categories*')}
             </h2>
           </div>
           <button
             onClick={() => setActiveCategory('rings')}
             className="text-[10px] sm:text-[11px] font-medium uppercase tracking-[0.18em] text-stone-charcoal hover:text-burgundy border-b border-stone-charcoal/40 hover:border-burgundy pb-0.5 flex items-center gap-1 transition"
           >
-            <span>View All</span>
+            <span>{storeSettings.heading_categories_cta || 'View All'}</span>
             <ArrowRight className="w-3 h-3" />
           </button>
         </div>
@@ -256,17 +258,17 @@ export default function HomeView() {
         <div className="flex items-end justify-between px-1">
           <div>
             <span className="text-[10px] sm:text-[11px] uppercase tracking-[0.22em] font-medium text-rustic block mb-1">
-              Just Dropped
+              {storeSettings.heading_new_arrivals_eyebrow || 'Just Dropped'}
             </span>
             <h2 className="font-serif text-2xl sm:text-4xl font-normal text-stone-charcoal tracking-tight leading-none">
-              New <span className="italic">Arrivals</span>
+              {renderEditorialTitle(storeSettings.heading_new_arrivals_title || 'New *Arrivals*')}
             </h2>
           </div>
           <button
             onClick={() => setActiveCategory('rings')}
             className="text-[10px] sm:text-[11px] font-medium uppercase tracking-[0.18em] text-stone-charcoal hover:text-burgundy border-b border-stone-charcoal/40 hover:border-burgundy pb-0.5 flex items-center gap-1 transition"
           >
-            <span>See All</span>
+            <span>{storeSettings.heading_new_arrivals_cta || 'See All'}</span>
             <ArrowRight className="w-3 h-3" />
           </button>
         </div>
@@ -322,17 +324,17 @@ export default function HomeView() {
         <div className="flex items-end justify-between px-1">
           <div>
             <span className="text-[10px] sm:text-[11px] uppercase tracking-[0.22em] font-medium text-rustic block mb-1">
-              The Bestsellers
+              {storeSettings.heading_bestsellers_eyebrow || 'The Bestsellers'}
             </span>
             <h2 className="font-serif text-2xl sm:text-4xl font-normal text-stone-charcoal tracking-tight leading-none">
-              Pieces you’ll <span className="italic">never take off</span>
+              {renderEditorialTitle(storeSettings.heading_bestsellers_title || 'Pieces you’ll *never take off*')}
             </h2>
           </div>
           <button
             onClick={() => setActiveCategory('rings')}
             className="text-[10px] sm:text-[11px] font-medium uppercase tracking-[0.18em] text-stone-charcoal hover:text-burgundy border-b border-stone-charcoal/40 hover:border-burgundy pb-0.5 flex items-center gap-1 transition"
           >
-            <span>Shop All</span>
+            <span>{storeSettings.heading_bestsellers_cta || 'Shop All'}</span>
             <ArrowRight className="w-3 h-3" />
           </button>
         </div>
@@ -350,10 +352,10 @@ export default function HomeView() {
         <section className="px-3 sm:px-6 max-w-7xl mx-auto space-y-4">
           <div className="px-1">
             <span className="text-[10px] sm:text-[11px] uppercase tracking-[0.22em] font-medium text-rustic block mb-1">
-              Curated Edits
+              {storeSettings.heading_spotlights_eyebrow || 'Curated Edits'}
             </span>
             <h2 className="font-serif text-2xl sm:text-4xl font-normal text-stone-charcoal tracking-tight leading-none">
-              Featured <span className="italic">Spotlights</span>
+              {renderEditorialTitle(storeSettings.heading_spotlights_title || 'Featured *Spotlights*')}
             </h2>
           </div>
 
@@ -392,35 +394,51 @@ export default function HomeView() {
         </section>
       )}
 
-      {/* 7. TRUST BAR (Clean & minimal) */}
+      {/* 7. TRUST BAR (Admin-editable from storeSettings) */}
       <section className="px-3 sm:px-6 max-w-7xl mx-auto">
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-white rounded-2xl p-3 border border-warm-cream/80 shadow-soft">
           <div className="flex items-center gap-2 px-2 py-1">
             <Gem className="w-4 h-4 text-burgundy shrink-0" />
             <div className="leading-tight">
-              <span className="text-[11px] font-bold text-stone-charcoal block">Certified Purity</span>
-              <span className="text-[9px] text-rustic">100% Genuine</span>
+              <span className="text-[11px] font-bold text-stone-charcoal block">
+                {storeSettings.trust_1_title || 'Certified Purity'}
+              </span>
+              <span className="text-[9px] text-rustic">
+                {storeSettings.trust_1_sub || '100% Genuine'}
+              </span>
             </div>
           </div>
           <div className="flex items-center gap-2 px-2 py-1 border-l border-warm-cream/60">
             <Truck className="w-4 h-4 text-burgundy shrink-0" />
             <div className="leading-tight">
-              <span className="text-[11px] font-bold text-stone-charcoal block">Free Shipping</span>
-              <span className="text-[9px] text-rustic">Above ₹1,000</span>
+              <span className="text-[11px] font-bold text-stone-charcoal block">
+                {storeSettings.trust_2_title || 'Free Shipping'}
+              </span>
+              <span className="text-[9px] text-rustic">
+                {storeSettings.trust_2_sub || 'Above ₹1,000'}
+              </span>
             </div>
           </div>
           <div className="flex items-center gap-2 px-2 py-1 border-l sm:border-l border-warm-cream/60">
             <RotateCcw className="w-4 h-4 text-burgundy shrink-0" />
             <div className="leading-tight">
-              <span className="text-[11px] font-bold text-stone-charcoal block">Easy Returns</span>
-              <span className="text-[9px] text-rustic">7 Days Hassle-Free</span>
+              <span className="text-[11px] font-bold text-stone-charcoal block">
+                {storeSettings.trust_3_title || 'Easy Returns'}
+              </span>
+              <span className="text-[9px] text-rustic">
+                {storeSettings.trust_3_sub || '7 Days Hassle-Free'}
+              </span>
             </div>
           </div>
           <div className="flex items-center gap-2 px-2 py-1 border-l border-warm-cream/60">
             <Headphones className="w-4 h-4 text-burgundy shrink-0" />
             <div className="leading-tight">
-              <span className="text-[11px] font-bold text-stone-charcoal block">Customer Care</span>
-              <span className="text-[9px] text-rustic">Quick & Friendly</span>
+              <span className="text-[11px] font-bold text-stone-charcoal block">
+                {storeSettings.trust_4_title || 'Customer Care'}
+              </span>
+              <span className="text-[9px] text-rustic">
+                {storeSettings.trust_4_sub || 'Quick & Friendly'}
+              </span>
             </div>
           </div>
         </div>

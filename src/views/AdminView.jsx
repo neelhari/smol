@@ -8,50 +8,67 @@ import {
   Plus,
   Trash2,
   Edit,
-  Save,
-  Check,
   X,
   Upload,
-  ArrowRight,
   ExternalLink,
   RefreshCw,
   TrendingUp,
   AlertCircle,
-  Eye,
-  CheckCircle2,
-  Clock,
-  Truck,
+  Type,
+  Layers,
+  Film,
+  Menu,
 } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 import SmolLogo from '../components/SmolLogo';
-import { PRODUCTS, CATEGORIES, INITIAL_BANNERS, MOCK_USER } from '../data/mockData';
+import {
+  PRODUCTS,
+  CATEGORIES,
+  INITIAL_BANNERS,
+  INITIAL_SETTINGS,
+  MOCK_USER,
+} from '../data/mockData';
+
+const BANNER_GROUPS = [
+  { id: 'all', label: 'All Banners' },
+  { id: 'hero', label: 'Homepage Hero' },
+  { id: 'promo', label: 'New Arrivals & Timeless' },
+  { id: 'spotlight', label: 'Spotlights' },
+  { id: 'inner_circle', label: 'Footer Split Banner' },
+  { id: 'category_banner', label: 'Category Banner' },
+];
+
+const BANNER_TYPE_LABELS = {
+  hero: 'Homepage Hero Slide',
+  new_arrivals: 'Homepage — New Arrivals',
+  timeless: 'Homepage — Timeless Edit',
+  spotlight: 'Homepage — Spotlight Card',
+  inner_circle: 'Footer Split Banner',
+  category_banner: 'Category Page Top Banner',
+};
 
 export default function AdminView() {
   const { setCurrentView, showToast, refreshData } = useShop();
 
-  const [activeTab, setActiveTab] = useState('dashboard'); // dashboard | banners | products | orders | settings
+  const [activeTab, setActiveTab] = useState('dashboard');
+  const [bannerFilter, setBannerFilter] = useState('all');
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [dbMode, setDbMode] = useState('checking'); // checking | mysql | sqlite | offline
+
   const [stats, setStats] = useState({ totalOrders: 3, totalRevenue: 5370, totalProducts: 8, lowStockCount: 3 });
   const [banners, setBanners] = useState(INITIAL_BANNERS);
   const [products, setProducts] = useState(PRODUCTS);
   const [orders, setOrders] = useState(MOCK_USER.orders);
   const [categories, setCategories] = useState(CATEGORIES);
-  const [settings, setSettings] = useState({
-    coupon_code: 'SMOL600',
-    coupon_discount: '600',
-    free_shipping_threshold: '1000',
-    store_name: 'SMOL — Beauty Beyond Trends',
-    support_phone: '+91 98765 43210',
-    support_email: 'support@smoljewellery.com',
-  });
-  const [loading, setLoading] = useState(true);
+  const [settings, setSettings] = useState(INITIAL_SETTINGS);
 
   // Modals & Edit states
   const [editingBanner, setEditingBanner] = useState(null);
+  const [editingCategory, setEditingCategory] = useState(null);
   const [editingProduct, setEditingProduct] = useState(null);
   const [isNewProductModalOpen, setIsNewProductModalOpen] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
 
-  // New product form
   const [newProductForm, setNewProductForm] = useState({
     name: '',
     subtitle: '',
@@ -68,21 +85,20 @@ export default function AdminView() {
     stockQuantity: 40,
   });
 
-  // Fetch admin data with resilient error handling
-  const fetchAllData = async () => {
-    setLoading(true);
+  const safeFetch = async (url, fallback) => {
     try {
-      const safeFetch = async (url, fallback) => {
-        try {
-          const res = await fetch(url);
-          if (!res.ok) return fallback;
-          return await res.json();
-        } catch {
-          return fallback;
-        }
-      };
+      const res = await fetch(url);
+      if (!res.ok) return fallback;
+      return await res.json();
+    } catch {
+      return fallback;
+    }
+  };
 
-      const [statsRes, bansRes, prodsRes, ordsRes, setsRes, catsRes] = await Promise.all([
+  const fetchAllData = async () => {
+    try {
+      const [healthRes, statsRes, bansRes, prodsRes, ordsRes, setsRes, catsRes] = await Promise.all([
+        safeFetch('/api/health', null),
         safeFetch('/api/stats', {}),
         safeFetch('/api/banners', []),
         safeFetch('/api/products', []),
@@ -91,16 +107,21 @@ export default function AdminView() {
         safeFetch('/api/categories', []),
       ]);
 
-      if (statsRes && statsRes.totalProducts) setStats(statsRes);
+      if (healthRes && healthRes.ok) {
+        setDbMode(healthRes.db || 'sqlite');
+      } else {
+        setDbMode('offline');
+      }
+
+      if (statsRes && statsRes.totalProducts !== undefined) setStats(statsRes);
       if (Array.isArray(bansRes) && bansRes.length > 0) setBanners(bansRes);
       if (Array.isArray(prodsRes) && prodsRes.length > 0) setProducts(prodsRes);
       if (Array.isArray(ordsRes) && ordsRes.length > 0) setOrders(ordsRes);
-      if (setsRes && Object.keys(setsRes).length > 0) setSettings(setsRes);
+      if (setsRes && Object.keys(setsRes).length > 0) setSettings((prev) => ({ ...prev, ...setsRes }));
       if (Array.isArray(catsRes) && catsRes.length > 0) setCategories(catsRes);
     } catch (err) {
       console.error('Failed to load admin data:', err);
-    } finally {
-      setLoading(false);
+      setDbMode('offline');
     }
   };
 
@@ -108,7 +129,7 @@ export default function AdminView() {
     fetchAllData();
   }, []);
 
-  // Upload image to server and get back URL
+  // File Upload Helper (Images & Videos)
   const handleFileUpload = async (e, onUrlReady) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -118,26 +139,22 @@ export default function AdminView() {
     formData.append('image', file);
 
     try {
-      const res = await fetch('/api/upload', {
-        method: 'POST',
-        body: formData,
-      });
+      const res = await fetch('/api/upload', { method: 'POST', body: formData });
       const data = await res.json();
-      if (data.url) {
+      if (res.ok && data.success) {
         onUrlReady(data.url);
-        showToast('Image uploaded successfully! ✨');
+        showToast('File uploaded! Click Save to apply.');
       } else {
-        showToast('Image upload failed');
+        showToast(data.error || 'Upload failed');
       }
-    } catch (err) {
-      console.error(err);
-      showToast('Error uploading image');
+    } catch {
+      showToast('Error uploading file');
     } finally {
       setUploadingImage(false);
     }
   };
 
-  // Save Banner
+  // Banner CRUD
   const handleSaveBanner = async (banner) => {
     try {
       const res = await fetch(`/api/banners/${banner.id}`, {
@@ -145,18 +162,76 @@ export default function AdminView() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(banner),
       });
-      if (res.ok) {
-        showToast('Banner updated and saved to Database!');
-        setEditingBanner(null);
-        fetchAllData();
-        refreshData();
-      }
-    } catch (err) {
-      showToast('Error updating banner');
+      if (!res.ok) throw new Error('Save failed');
+      showToast('Banner saved to database!');
+      setEditingBanner(null);
+      await fetchAllData();
+      await refreshData();
+    } catch {
+      showToast('Error saving banner');
     }
   };
 
-  // Save / Update Product
+  const handleAddHeroBanner = async () => {
+    try {
+      const res = await fetch('/api/banners', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: 'hero',
+          title: 'New Luxury Collection',
+          subtitle: 'Crafted 18K gold pieces for everyday elegance.',
+          cta: 'Shop Now',
+          image: '/assets/banner-hero-retina.jpg',
+          target_category: 'rings',
+          badge: 'New Edit',
+          sort_order: banners.filter((b) => b.type === 'hero').length + 1,
+          is_active: 1,
+        }),
+      });
+      if (!res.ok) throw new Error('Create failed');
+      const created = await res.json();
+      showToast('Hero slide added! Edit details below.');
+      await fetchAllData();
+      await refreshData();
+      setEditingBanner(created);
+    } catch {
+      showToast('Error creating banner');
+    }
+  };
+
+  const handleDeleteBanner = async (id) => {
+    if (!window.confirm('Delete this banner slide?')) return;
+    try {
+      const res = await fetch(`/api/banners/${id}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error('Delete failed');
+      showToast('Banner deleted');
+      await fetchAllData();
+      await refreshData();
+    } catch {
+      showToast('Error deleting banner');
+    }
+  };
+
+  // Category Update
+  const handleSaveCategory = async (cat) => {
+    try {
+      const res = await fetch(`/api/categories/${cat.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(cat),
+      });
+      if (!res.ok) throw new Error('Save failed');
+      showToast('Category updated!');
+      setEditingCategory(null);
+      await fetchAllData();
+      await refreshData();
+    } catch {
+      showToast('Error updating category');
+    }
+  };
+
+  // Product CRUD
   const handleSaveProduct = async (product) => {
     try {
       const res = await fetch(`/api/products/${product.id}`, {
@@ -164,75 +239,65 @@ export default function AdminView() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(product),
       });
-      if (res.ok) {
-        showToast('Product updated successfully!');
-        setEditingProduct(null);
-        fetchAllData();
-        refreshData();
-      }
-    } catch (err) {
+      if (!res.ok) throw new Error('Save failed');
+      showToast('Product updated in database!');
+      setEditingProduct(null);
+      await fetchAllData();
+      await refreshData();
+    } catch {
       showToast('Error updating product');
     }
   };
 
-  // Create Product
   const handleCreateProduct = async (e) => {
     e.preventDefault();
     try {
-      const payload = {
-        ...newProductForm,
-        sizes: newProductForm.sizes ? newProductForm.sizes.split(',').map((s) => s.trim()) : [],
-        images: newProductForm.images ? newProductForm.images.split('\n').map((u) => u.trim()).filter(Boolean) : ['/assets/products/classic-solitaire.jpg'],
-      };
+      const price = parseFloat(newProductForm.price);
+      const orig = parseFloat(newProductForm.originalPrice || price * 1.25);
+      const disc = Math.round(((orig - price) / orig) * 100);
+      const sizesArr = newProductForm.sizes
+        ? newProductForm.sizes.split(',').map((s) => s.trim()).filter(Boolean)
+        : [];
+      const imagesArr = newProductForm.images
+        ? [newProductForm.images]
+        : ['/assets/products/classic-solitaire.jpg'];
 
       const res = await fetch('/api/products', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          ...newProductForm,
+          price,
+          originalPrice: orig,
+          discountPercent: disc > 0 ? disc : 0,
+          sizes: sizesArr,
+          images: imagesArr,
+        }),
       });
-
-      if (res.ok) {
-        showToast('New product added to store!');
-        setIsNewProductModalOpen(false);
-        setNewProductForm({
-          name: '',
-          subtitle: '',
-          category: 'rings',
-          price: '',
-          originalPrice: '',
-          discountPercent: 0,
-          description: '',
-          sizes: '6, 7, 8, 9, 10',
-          purity: '18K Yellow Gold Polish / 925 Silver',
-          images: '',
-          isBestseller: true,
-          isNew: true,
-          stockQuantity: 40,
-        });
-        fetchAllData();
-        refreshData();
-      }
-    } catch (err) {
+      if (!res.ok) throw new Error('Create failed');
+      showToast('New product added to database!');
+      setIsNewProductModalOpen(false);
+      await fetchAllData();
+      await refreshData();
+    } catch {
       showToast('Error adding product');
     }
   };
 
-  // Delete Product
   const handleDeleteProduct = async (id) => {
-    if (!window.confirm('Are you sure you want to delete this product?')) return;
+    if (!window.confirm('Are you sure you want to delete this jewellery product?')) return;
     try {
       const res = await fetch(`/api/products/${id}`, { method: 'DELETE' });
-      if (res.ok) {
-        showToast('Product deleted from Database');
-        fetchAllData();
-        refreshData();
-      }
-    } catch (err) {
+      if (!res.ok) throw new Error('Delete failed');
+      showToast('Product removed');
+      await fetchAllData();
+      await refreshData();
+    } catch {
       showToast('Error deleting product');
     }
   };
 
-  // Update Order Status
+  // Order Status
   const handleUpdateOrderStatus = async (orderId, newStatus) => {
     try {
       const res = await fetch(`/api/orders/${orderId}/status`, {
@@ -240,604 +305,948 @@ export default function AdminView() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: newStatus }),
       });
-      if (res.ok) {
-        showToast(`Order status updated to ${newStatus}`);
-        fetchAllData();
-      }
-    } catch (err) {
+      if (!res.ok) throw new Error('Update failed');
+      showToast(`Order #${orderId} updated to ${newStatus}`);
+      await fetchAllData();
+    } catch {
       showToast('Error updating order status');
     }
   };
 
-  // Save Settings
+  // Save Any Settings Group (Headings, Trust Bar, Footer, Splash, Rules)
   const handleSaveSettings = async (e) => {
-    e.preventDefault();
+    if (e) e.preventDefault();
     try {
       const res = await fetch('/api/settings', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(settings),
       });
-      if (res.ok) {
-        showToast('Store settings saved to Database!');
-        fetchAllData();
-        refreshData();
-      }
-    } catch (err) {
+      if (!res.ok) throw new Error('Save failed');
+      showToast('Changes saved & synced to live website!');
+      await fetchAllData();
+      await refreshData();
+    } catch {
       showToast('Error saving settings');
     }
   };
 
+  const navItems = [
+    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'banners', label: 'Banners', icon: ImageIcon, count: banners.length },
+    { id: 'headings', label: 'Headings & Copy', icon: Type },
+    { id: 'categories', label: 'Categories', icon: Layers, count: categories.length },
+    { id: 'products', label: 'Products & Stock', icon: Package, count: products.length },
+    { id: 'splash', label: 'Splash Screen', icon: Film },
+    { id: 'orders', label: 'Orders', icon: ShoppingBag, count: orders.length },
+    { id: 'settings', label: 'Store Rules', icon: Settings },
+  ];
+
+  const filteredBanners = banners.filter((b) => {
+    if (bannerFilter === 'all') return true;
+    if (bannerFilter === 'promo') return b.type === 'new_arrivals' || b.type === 'timeless';
+    return b.type === bannerFilter;
+  });
+
+  const inputClass =
+    'w-full bg-butter/35 border border-warm-cream rounded-xl p-2.5 text-xs text-stone-charcoal outline-none focus:border-burgundy focus:bg-white transition';
+
   return (
-    <div className="min-h-screen bg-[#FBF8F4] text-stone-charcoal font-sans pb-24">
-      {/* Top Admin Header */}
-      <header className="sticky top-0 z-40 bg-white border-b border-warm-cream px-4 sm:px-8 py-3.5 flex items-center justify-between shadow-xs">
-        <div className="flex items-center gap-3">
-          <SmolLogo className="h-7 sm:h-8" onClick={() => setCurrentView('home')} />
-          <span className="text-[11px] font-bold uppercase tracking-wider bg-burgundy/10 text-burgundy px-2.5 py-0.5 rounded-full border border-burgundy/20">
-            Admin Suite
-          </span>
-          <span className="hidden sm:inline-flex items-center gap-1.5 text-xs text-green-700 bg-green-50 px-2.5 py-0.5 rounded-full border border-green-200 font-medium">
-            <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
-            SQLite Database Connected
-          </span>
+    <div className="min-h-screen bg-[#FBF8F4] text-stone-charcoal font-sans flex">
+      {/* LEFT SIDEBAR (Desktop Fixed + Mobile Drawer) */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 w-64 bg-white border-r border-warm-cream flex flex-col justify-between transition-transform duration-200 lg:static lg:translate-x-0 ${
+          isSidebarOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
+        }`}
+      >
+        <div>
+          {/* Brand & Live DB Status */}
+          <div className="p-5 border-b border-warm-cream space-y-3">
+            <div className="flex items-center justify-between">
+              <SmolLogo className="h-7" onClick={() => setCurrentView('home')} />
+              <button
+                onClick={() => setIsSidebarOpen(false)}
+                className="lg:hidden p-1 rounded-lg text-rustic hover:bg-butter"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-bold uppercase tracking-wider bg-burgundy/10 text-burgundy px-2 py-0.5 rounded-full">
+                Admin CMS
+              </span>
+              <span
+                className={`inline-flex items-center gap-1.5 text-[10px] px-2 py-0.5 rounded-full font-semibold ${
+                  dbMode === 'offline'
+                    ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                    : 'bg-green-50 text-green-700 border border-green-200'
+                }`}
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    dbMode === 'offline' ? 'bg-amber-500' : 'bg-green-500 animate-pulse'
+                  }`}
+                />
+                {dbMode === 'mysql' ? 'MySQL Live' : dbMode === 'sqlite' ? 'SQLite Live' : 'Offline Mode'}
+              </span>
+            </div>
+          </div>
+
+          {/* Sitemap Navigation */}
+          <nav className="p-3 space-y-1">
+            {navItems.map((tab) => {
+              const Icon = tab.icon;
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => {
+                    setActiveTab(tab.id);
+                    setIsSidebarOpen(false);
+                  }}
+                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition ${
+                    isActive
+                      ? 'bg-burgundy text-white shadow-xs'
+                      : 'text-stone-charcoal/80 hover:bg-butter/70 hover:text-burgundy'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span>{tab.label}</span>
+                  </span>
+                  {tab.count !== undefined && (
+                    <span
+                      className={`text-[10px] px-1.5 py-0.2 rounded-full ${
+                        isActive ? 'bg-white/20 text-white' : 'bg-butter text-rustic'
+                      }`}
+                    >
+                      {tab.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-3">
+        {/* Bottom Sidebar Actions */}
+        <div className="p-4 border-t border-warm-cream space-y-2">
           <button
             onClick={() => {
               fetchAllData();
-              showToast('Data synced with database');
+              showToast('Synced with database');
             }}
-            className="p-2 rounded-xl text-rustic hover:bg-butter/60 border border-warm-cream/60 transition"
-            title="Refresh database data"
+            className="w-full py-2 px-3 rounded-xl border border-warm-cream text-xs font-semibold text-rustic hover:bg-butter/60 flex items-center justify-center gap-1.5 transition"
           >
-            <RefreshCw className="w-4 h-4" />
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Sync Database</span>
           </button>
-
           <button
             onClick={() => setCurrentView('home')}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-butter border border-warm-cream text-stone-charcoal text-xs font-semibold hover:bg-warm-cream transition"
+            className="w-full py-2.5 px-3 rounded-xl bg-butter hover:bg-warm-cream text-stone-charcoal text-xs font-bold flex items-center justify-center gap-1.5 transition"
           >
             <ExternalLink className="w-3.5 h-3.5 text-burgundy" />
             <span>View Live Store</span>
           </button>
         </div>
-      </header>
+      </aside>
 
-      {/* Admin Nav Tabs */}
-      <div className="bg-white border-b border-warm-cream/80 px-4 sm:px-8 sticky top-[57px] z-30">
-        <div className="max-w-7xl mx-auto flex items-center gap-1 sm:gap-2 overflow-x-auto no-scrollbar py-2">
-          {[
-            { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-            { id: 'banners', label: 'Banners & Spotlights', icon: ImageIcon },
-            { id: 'products', label: 'Products & Stock', icon: Package },
-            { id: 'orders', label: 'Customer Orders', icon: ShoppingBag, count: orders.length },
-            { id: 'settings', label: 'Store Settings', icon: Settings },
-          ].map((tab) => {
-            const Icon = tab.icon;
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap ${
-                  isActive
-                    ? 'bg-burgundy text-white shadow-xs'
-                    : 'text-rustic hover:text-stone-charcoal hover:bg-butter/60'
-                }`}
-              >
-                <Icon className="w-4 h-4" />
-                <span>{tab.label}</span>
-                {tab.count !== undefined && (
-                  <span
-                    className={`text-[10px] px-1.5 py-0.2 rounded-full ${
-                      isActive ? 'bg-white text-burgundy' : 'bg-warm-cream text-stone-charcoal'
-                    }`}
-                  >
-                    {tab.count}
+      {/* Mobile Backdrop */}
+      {isSidebarOpen && (
+        <div
+          onClick={() => setIsSidebarOpen(false)}
+          className="fixed inset-0 z-40 bg-black/40 lg:hidden"
+        />
+      )}
+
+      {/* MAIN WORKSPACE */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Mobile Top Bar */}
+        <header className="lg:hidden sticky top-0 z-30 bg-white border-b border-warm-cream px-4 py-3 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <button
+              onClick={() => setIsSidebarOpen(true)}
+              className="p-1.5 rounded-xl bg-butter/60 text-stone-charcoal"
+              aria-label="Open admin menu"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+            <span className="font-serif text-lg text-stone-charcoal capitalize">
+              {navItems.find((n) => n.id === activeTab)?.label}
+            </span>
+          </div>
+          <button
+            onClick={() => setCurrentView('home')}
+            className="px-3 py-1.5 rounded-full bg-butter text-xs font-semibold text-burgundy"
+          >
+            Live Store
+          </button>
+        </header>
+
+        <main className="flex-1 p-4 sm:p-8 max-w-6xl w-full mx-auto pb-24">
+          {/* ============================================================== */}
+          {/* 1. DASHBOARD */}
+          {/* ============================================================== */}
+          {activeTab === 'dashboard' && (
+            <div className="space-y-6">
+              <div>
+                <h1 className="font-serif text-2xl sm:text-3xl font-normal text-stone-charcoal">
+                  Store Overview
+                </h1>
+                <p className="text-xs text-rustic mt-0.5">
+                  Manage every banner, heading, category, product, and order in one organized workspace.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div className="bg-white rounded-2xl p-5 border border-warm-cream/80 shadow-soft">
+                  <span className="text-xs text-rustic block">Total Revenue</span>
+                  <span className="font-serif text-2xl sm:text-3xl text-stone-charcoal mt-1 block">
+                    ₹{stats.totalRevenue?.toLocaleString('en-IN') || 0}
                   </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Main Admin Tab View Content */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-8 py-6">
-        {/* ============================================================== */}
-        {/* TAB 1: DASHBOARD OVERVIEW */}
-        {/* ============================================================== */}
-        {activeTab === 'dashboard' && (
-          <div className="space-y-6">
-            {/* Stats Cards Grid */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-5">
-              <div className="bg-white rounded-3xl p-5 border border-warm-cream/80 shadow-soft">
-                <span className="text-xs text-rustic font-medium block">Total Revenue</span>
-                <span className="font-serif text-2xl sm:text-3xl font-bold text-stone-charcoal mt-1 block">
-                  ₹{stats.totalRevenue?.toLocaleString('en-IN') || 0}
-                </span>
-                <span className="text-[11px] text-green-700 font-semibold flex items-center gap-1 mt-2">
-                  <TrendingUp className="w-3 h-3" /> Live SQLite Tracking
-                </span>
+                  <span className="text-[11px] text-green-700 font-semibold flex items-center gap-1 mt-2">
+                    <TrendingUp className="w-3 h-3" /> Live Tracking
+                  </span>
+                </div>
+                <div className="bg-white rounded-2xl p-5 border border-warm-cream/80 shadow-soft">
+                  <span className="text-xs text-rustic block">Orders</span>
+                  <span className="font-serif text-2xl sm:text-3xl text-stone-charcoal mt-1 block">
+                    {stats.totalOrders || 0}
+                  </span>
+                  <span className="text-[11px] text-rustic mt-2 block">Customer checkouts</span>
+                </div>
+                <div className="bg-white rounded-2xl p-5 border border-warm-cream/80 shadow-soft">
+                  <span className="text-xs text-rustic block">Products</span>
+                  <span className="font-serif text-2xl sm:text-3xl text-stone-charcoal mt-1 block">
+                    {stats.totalProducts || 0}
+                  </span>
+                  <span className="text-[11px] text-rustic mt-2 block">Across {categories.length} categories</span>
+                </div>
+                <div className="bg-white rounded-2xl p-5 border border-warm-cream/80 shadow-soft">
+                  <span className="text-xs text-rustic block">Low Stock</span>
+                  <span className="font-serif text-2xl sm:text-3xl text-burgundy mt-1 block">
+                    {stats.lowStockCount || 0}
+                  </span>
+                  <span className="text-[11px] text-burgundy flex items-center gap-1 mt-2">
+                    <AlertCircle className="w-3 h-3" /> ≤ 20 units
+                  </span>
+                </div>
               </div>
 
-              <div className="bg-white rounded-3xl p-5 border border-warm-cream/80 shadow-soft">
-                <span className="text-xs text-rustic font-medium block">Customer Orders</span>
-                <span className="font-serif text-2xl sm:text-3xl font-bold text-stone-charcoal mt-1 block">
-                  {stats.totalOrders || 0}
-                </span>
-                <span className="text-[11px] text-stone-charcoal mt-2 block">
-                  {orders.filter((o) => o.status === 'Confirmed' || o.status === 'Processing').length} Active Processing
-                </span>
-              </div>
-
-              <div className="bg-white rounded-3xl p-5 border border-warm-cream/80 shadow-soft">
-                <span className="text-xs text-rustic font-medium block">Live Products</span>
-                <span className="font-serif text-2xl sm:text-3xl font-bold text-stone-charcoal mt-1 block">
-                  {stats.totalProducts || products.length}
-                </span>
-                <span className="text-[11px] text-rustic mt-2 block">Across 6 Categories</span>
-              </div>
-
-              <div className="bg-white rounded-3xl p-5 border border-warm-cream/80 shadow-soft">
-                <span className="text-xs text-rustic font-medium block">Low Stock Alert</span>
-                <span className="font-serif text-2xl sm:text-3xl font-bold text-burgundy mt-1 block">
-                  {stats.lowStockCount || 0}
-                </span>
-                <span className="text-[11px] text-burgundy/80 font-medium mt-2 flex items-center gap-1">
-                  <AlertCircle className="w-3 h-3" /> Items under 20 units
-                </span>
+              {/* Quick Jump Cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <button
+                  onClick={() => setActiveTab('banners')}
+                  className="bg-white p-5 rounded-2xl border border-warm-cream text-left hover:border-burgundy transition space-y-1.5"
+                >
+                  <ImageIcon className="w-5 h-5 text-burgundy" />
+                  <h3 className="font-serif text-lg text-stone-charcoal">Organize Banners</h3>
+                  <p className="text-xs text-rustic">Edit Hero, Footer Split, Category &amp; Spotlight banners.</p>
+                </button>
+                <button
+                  onClick={() => setActiveTab('headings')}
+                  className="bg-white p-5 rounded-2xl border border-warm-cream text-left hover:border-burgundy transition space-y-1.5"
+                >
+                  <Type className="w-5 h-5 text-burgundy" />
+                  <h3 className="font-serif text-lg text-stone-charcoal">Edit Headings &amp; Copy</h3>
+                  <p className="text-xs text-rustic">Update every section heading, Trust Bar &amp; Footer text.</p>
+                </button>
+                <button
+                  onClick={() => setActiveTab('products')}
+                  className="bg-white p-5 rounded-2xl border border-warm-cream text-left hover:border-burgundy transition space-y-1.5"
+                >
+                  <Package className="w-5 h-5 text-burgundy" />
+                  <h3 className="font-serif text-lg text-stone-charcoal">Manage Inventory</h3>
+                  <p className="text-xs text-rustic">Add new jewellery, upload photos &amp; adjust prices.</p>
+                </button>
               </div>
             </div>
+          )}
 
-            {/* Recent Orders in Dashboard */}
-            <div className="bg-white rounded-3xl p-5 sm:p-6 border border-warm-cream/80 shadow-soft space-y-4">
-              <div className="flex items-center justify-between">
-                <h3 className="font-serif text-lg font-bold text-stone-charcoal">Recent Customer Orders</h3>
+          {/* ============================================================== */}
+          {/* 2. BANNERS (With Organized Filter Buttons!) */}
+          {/* ============================================================== */}
+          {activeTab === 'banners' && (
+            <div className="space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h1 className="font-serif text-2xl sm:text-3xl font-normal text-stone-charcoal">
+                    Banners Manager
+                  </h1>
+                  <p className="text-xs text-rustic">
+                    Filter by section below so you always know which banner you are updating.
+                  </p>
+                </div>
                 <button
-                  onClick={() => setActiveTab('orders')}
-                  className="text-xs font-semibold text-burgundy hover:underline"
+                  onClick={handleAddHeroBanner}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-burgundy hover:bg-burgundy-hover text-white text-xs font-semibold shadow-sm transition w-fit"
                 >
-                  View All Orders →
+                  <Plus className="w-4 h-4" />
+                  <span>Add Hero Slide</span>
                 </button>
               </div>
 
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left">
-                  <thead className="bg-butter/50 text-rustic font-semibold border-b border-warm-cream">
-                    <tr>
-                      <th className="py-2.5 px-3">Order ID</th>
-                      <th className="py-2.5 px-3">Customer</th>
-                      <th className="py-2.5 px-3">Items</th>
-                      <th className="py-2.5 px-3">Amount</th>
-                      <th className="py-2.5 px-3">Status</th>
-                      <th className="py-2.5 px-3">Date</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-warm-cream/50">
-                    {orders.slice(0, 5).map((order) => (
-                      <tr key={order.id} className="hover:bg-butter/20 transition">
-                        <td className="py-3 px-3 font-bold text-stone-charcoal">{order.id}</td>
-                        <td className="py-3 px-3">
-                          <span className="font-semibold block">{order.customer_name}</span>
-                          <span className="text-[11px] text-rustic">{order.customer_email}</span>
-                        </td>
-                        <td className="py-3 px-3">{order.items?.length || 1} items</td>
-                        <td className="py-3 px-3 font-bold text-stone-charcoal">
-                          ₹{order.total?.toLocaleString('en-IN')}
-                        </td>
-                        <td className="py-3 px-3">
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                              order.status === 'Delivered'
-                                ? 'bg-green-100 text-green-800'
-                                : order.status === 'Shipped'
-                                ? 'bg-blue-100 text-blue-800'
-                                : 'bg-amber-100 text-amber-800'
-                            }`}
-                          >
-                            {order.status}
-                          </span>
-                        </td>
-                        <td className="py-3 px-3 text-rustic">{order.created_at?.slice(0, 10)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              {/* Section Filter Buttons */}
+              <div className="flex flex-wrap gap-2 bg-white p-2.5 rounded-2xl border border-warm-cream/80">
+                {BANNER_GROUPS.map((grp) => {
+                  const active = bannerFilter === grp.id;
+                  return (
+                    <button
+                      key={grp.id}
+                      onClick={() => setBannerFilter(grp.id)}
+                      className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition ${
+                        active
+                          ? 'bg-burgundy text-white shadow-xs'
+                          : 'bg-butter/50 text-stone-charcoal hover:bg-butter'
+                      }`}
+                    >
+                      {grp.label}
+                    </button>
+                  );
+                })}
               </div>
-            </div>
-          </div>
-        )}
 
-        {/* ============================================================== */}
-        {/* TAB 2: BANNERS & SPOTLIGHT ADS MANAGER */}
-        {/* ============================================================== */}
-        {activeTab === 'banners' && (
-          <div className="space-y-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="font-serif text-xl sm:text-2xl font-bold text-stone-charcoal">
-                  Banners & Promotional Content
-                </h2>
-                <p className="text-xs text-rustic">
-                  Updates made here are saved in the database and immediately reflected on the public website.
-                </p>
-              </div>
-            </div>
-
-            {/* Banners List Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              {banners.map((banner) => (
-                <div
-                  key={banner.id}
-                  className="bg-white rounded-3xl p-5 border border-warm-cream/80 shadow-soft space-y-3 flex flex-col justify-between"
-                >
-                  <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-[10px] font-bold uppercase tracking-wider bg-burgundy/10 text-burgundy px-2 py-0.5 rounded-full">
-                        Type: {banner.type} • ID: {banner.id}
-                      </span>
-                      <span
-                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                          banner.is_active ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'
-                        }`}
-                      >
-                        {banner.is_active ? 'Live' : 'Hidden'}
-                      </span>
-                    </div>
-
-                    {/* Banner Image Preview */}
-                    <div className="aspect-[16/8] rounded-2xl overflow-hidden bg-butter/40 border border-warm-cream/60 relative group">
-                      {banner.image?.match(/\.(mp4|webm)($|\?)/i) ? (
-                        <video
-                          src={banner.image}
-                          autoPlay
-                          muted
-                          loop
-                          playsInline
-                          className="w-full h-full object-cover scale-[1.08]"
-                        />
-                      ) : (
-                        <img
-                          src={banner.image}
-                          alt={banner.title}
-                          className="w-full h-full object-cover"
-                        />
-                      )}
-                      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
-                        <button
-                          onClick={() => setEditingBanner(banner)}
-                          className="px-4 py-2 rounded-full bg-white text-burgundy text-xs font-bold shadow-md"
-                        >
-                          Change Image / Content
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="mt-3">
-                      <h4 className="font-serif text-base font-bold text-stone-charcoal">
-                        {banner.title}
-                      </h4>
-                      {banner.subtitle && (
-                        <p className="text-xs text-rustic line-clamp-1">{banner.subtitle}</p>
-                      )}
-                      <div className="flex items-center gap-2 mt-2 text-[11px] text-rustic">
-                        <span>CTA: <strong className="text-stone-charcoal">{banner.cta}</strong></span>
-                        <span>•</span>
-                        <span>Category: <strong className="text-stone-charcoal">{banner.target_category}</strong></span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <button
-                    onClick={() => setEditingBanner(banner)}
-                    className="w-full py-2.5 rounded-full border border-warm-cream bg-butter/40 hover:bg-butter text-xs font-bold text-stone-charcoal flex items-center justify-center gap-1.5 transition"
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                {filteredBanners.map((banner) => (
+                  <div
+                    key={banner.id}
+                    className="bg-white rounded-3xl p-5 border border-warm-cream/80 shadow-soft space-y-3 flex flex-col justify-between"
                   >
-                    <Edit className="w-3.5 h-3.5 text-burgundy" />
-                    <span>Edit Banner Details</span>
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-2.5">
+                        <span className="text-[10px] font-bold uppercase tracking-wider bg-burgundy/10 text-burgundy px-2.5 py-0.5 rounded-full">
+                          {BANNER_TYPE_LABELS[banner.type] || banner.type}
+                        </span>
+                        <span
+                          className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                            banner.is_active ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'
+                          }`}
+                        >
+                          {banner.is_active ? 'Live' : 'Hidden'}
+                        </span>
+                      </div>
 
-        {/* ============================================================== */}
-        {/* TAB 3: PRODUCTS & INVENTORY MANAGER */}
-        {/* ============================================================== */}
-        {activeTab === 'products' && (
-          <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h2 className="font-serif text-xl sm:text-2xl font-bold text-stone-charcoal">
-                  Jewellery Catalogue & Stock
-                </h2>
-                <p className="text-xs text-rustic">
-                  Manage product details, pricing, discount percentages, and inventory count in SQLite.
-                </p>
-              </div>
-
-              <button
-                onClick={() => setIsNewProductModalOpen(true)}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-burgundy hover:bg-burgundy-hover text-white text-xs font-bold shadow-sm transition"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Add New Product</span>
-              </button>
-            </div>
-
-            {/* Products Table */}
-            <div className="bg-white rounded-3xl border border-warm-cream/80 overflow-hidden shadow-soft">
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left">
-                  <thead className="bg-butter/50 text-rustic font-semibold border-b border-warm-cream">
-                    <tr>
-                      <th className="py-3 px-4">Item</th>
-                      <th className="py-3 px-3">Category</th>
-                      <th className="py-3 px-3">Price</th>
-                      <th className="py-3 px-3">Discount</th>
-                      <th className="py-3 px-3">Stock Units</th>
-                      <th className="py-3 px-3">Flags</th>
-                      <th className="py-3 px-4 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-warm-cream/50">
-                    {products.map((product) => (
-                      <tr key={product.id} className="hover:bg-butter/20 transition">
-                        <td className="py-3 px-4 flex items-center gap-3">
-                          <img
-                            src={product.images?.[0] || '/assets/products/classic-solitaire.jpg'}
-                            alt={product.name}
-                            className="w-12 h-12 rounded-xl object-cover bg-butter/30 border border-warm-cream/60 shrink-0"
+                      <div className="aspect-[16/8] rounded-2xl overflow-hidden bg-butter/40 border border-warm-cream/60 relative group">
+                        {banner.image?.match(/\.(mp4|webm)($|\?)/i) ? (
+                          <video
+                            src={banner.image}
+                            autoPlay
+                            muted
+                            loop
+                            playsInline
+                            className="w-full h-full object-cover"
                           />
-                          <div>
-                            <span className="font-serif font-bold text-sm text-stone-charcoal block">
-                              {product.name}
-                            </span>
-                            <span className="text-[11px] text-rustic">{product.purity}</span>
-                          </div>
-                        </td>
-                        <td className="py-3 px-3 capitalize font-medium">{product.category}</td>
-                        <td className="py-3 px-3">
-                          <span className="font-bold text-stone-charcoal">
-                            ₹{product.price?.toLocaleString('en-IN')}
-                          </span>
-                          <span className="text-[10px] text-rustic line-through block">
-                            ₹{product.originalPrice?.toLocaleString('en-IN')}
-                          </span>
-                        </td>
-                        <td className="py-3 px-3">
-                          <span className="text-[10px] font-bold bg-burgundy/10 text-burgundy px-2 py-0.5 rounded-full">
-                            {product.discountPercent}% OFF
-                          </span>
-                        </td>
-                        <td className="py-3 px-3">
-                          <span
-                            className={`font-bold ${
-                              (product.stockQuantity || 0) <= 20 ? 'text-burgundy' : 'text-stone-charcoal'
-                            }`}
+                        ) : (
+                          <img src={banner.image} alt={banner.title} className="w-full h-full object-cover" />
+                        )}
+                        <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
+                          <button
+                            onClick={() => setEditingBanner(banner)}
+                            className="px-4 py-2 rounded-full bg-white text-burgundy text-xs font-bold shadow-md"
                           >
-                            {product.stockQuantity || 45} units
-                          </span>
-                        </td>
-                        <td className="py-3 px-3 space-x-1">
-                          {product.isBestseller && (
-                            <span className="text-[9px] bg-golden/20 text-stone-charcoal px-1.5 py-0.2 rounded font-medium">
-                              Bestseller
-                            </span>
-                          )}
-                          {product.isNew && (
-                            <span className="text-[9px] bg-burgundy/10 text-burgundy px-1.5 py-0.2 rounded font-medium">
-                              New
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-3 px-4 text-right">
-                          <div className="flex items-center justify-end gap-1.5">
-                            <button
-                              onClick={() => setEditingProduct(product)}
-                              className="p-1.5 rounded-lg text-rustic hover:text-burgundy hover:bg-butter transition"
-                              title="Edit product"
-                            >
-                              <Edit className="w-4 h-4" />
-                            </button>
-                            <button
-                              onClick={() => handleDeleteProduct(product.id)}
-                              className="p-1.5 rounded-lg text-rustic hover:text-red-700 hover:bg-red-50 transition"
-                              title="Delete product"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* ============================================================== */}
-        {/* TAB 4: ORDERS MANAGEMENT */}
-        {/* ============================================================== */}
-        {activeTab === 'orders' && (
-          <div className="space-y-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="font-serif text-xl sm:text-2xl font-bold text-stone-charcoal">
-                  Customer Orders ({orders.length})
-                </h2>
-                <p className="text-xs text-rustic">
-                  Real-time database orders placed by customers through the checkout flow.
-                </p>
-              </div>
-            </div>
-
-            <div className="space-y-4">
-              {orders.map((order) => (
-                <div
-                  key={order.id}
-                  className="bg-white rounded-3xl p-5 sm:p-6 border border-warm-cream/80 shadow-soft space-y-4"
-                >
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-warm-cream/60 gap-2">
-                    <div>
-                      <span className="font-serif text-base font-bold text-stone-charcoal">
-                        Order #{order.id}
-                      </span>
-                      <span className="text-xs text-rustic block">
-                        Placed on {order.created_at?.slice(0, 16)} • Payment: {order.payment_method}
-                      </span>
-                    </div>
-
-                    {/* Order Status Controller */}
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-semibold text-rustic">Status:</span>
-                      <select
-                        value={order.status}
-                        onChange={(e) => handleUpdateOrderStatus(order.id, e.target.value)}
-                        className={`text-xs font-bold py-1.5 px-3 rounded-full border outline-none cursor-pointer ${
-                          order.status === 'Delivered'
-                            ? 'bg-green-50 border-green-300 text-green-800'
-                            : order.status === 'Shipped'
-                            ? 'bg-blue-50 border-blue-300 text-blue-800'
-                            : 'bg-amber-50 border-amber-300 text-amber-800'
-                        }`}
-                      >
-                        <option value="Confirmed">Confirmed</option>
-                        <option value="Processing">Processing</option>
-                        <option value="Shipped">Shipped</option>
-                        <option value="Delivered">Delivered</option>
-                        <option value="Cancelled">Cancelled</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* Customer and Delivery info */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                    <div>
-                      <span className="font-bold text-stone-charcoal block mb-1">Customer Details</span>
-                      <p className="text-stone-charcoal font-medium">{order.customer_name}</p>
-                      <p className="text-rustic">{order.customer_email}</p>
-                      <p className="text-rustic">{order.customer_phone}</p>
-                    </div>
-
-                    <div>
-                      <span className="font-bold text-stone-charcoal block mb-1">Delivery Address</span>
-                      <p className="text-rustic">
-                        {order.deliveryAddress?.line1}, {order.deliveryAddress?.city} - {order.deliveryAddress?.pincode}, {order.deliveryAddress?.state}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Ordered Items */}
-                  <div className="bg-butter/30 rounded-2xl p-3 border border-warm-cream/60">
-                    <span className="text-[11px] font-bold text-rustic uppercase tracking-wider block mb-2">
-                      Items Ordered
-                    </span>
-                    <div className="space-y-1.5">
-                      {order.items?.map((it, idx) => (
-                        <div key={idx} className="flex justify-between text-xs text-stone-charcoal">
-                          <span>
-                            {it.name || it.product?.name} {it.size ? `(Size: ${it.size})` : ''} × {it.quantity || 1}
-                          </span>
-                          <span className="font-bold">
-                            ₹{((it.price || it.product?.price || 0) * (it.quantity || 1)).toLocaleString('en-IN')}
-                          </span>
+                            Edit Image &amp; Text
+                          </button>
                         </div>
-                      ))}
+                      </div>
+
+                      <div className="mt-3">
+                        {banner.badge && (
+                          <span className="text-[10px] uppercase tracking-widest text-rustic block">
+                            {banner.badge}
+                          </span>
+                        )}
+                        <h4 className="font-serif text-lg text-stone-charcoal">{banner.title}</h4>
+                        {banner.subtitle && (
+                          <p className="text-xs text-rustic line-clamp-1">{banner.subtitle}</p>
+                        )}
+                      </div>
                     </div>
 
-                    <div className="mt-3 pt-2 border-t border-warm-cream/60 flex justify-between text-xs font-bold text-stone-charcoal">
-                      <span>Total Paid:</span>
-                      <span className="font-serif text-sm">₹{order.total?.toLocaleString('en-IN')}</span>
+                    <div className="flex items-center gap-2 pt-1">
+                      <button
+                        onClick={() => setEditingBanner(banner)}
+                        className="flex-1 py-2.5 rounded-xl border border-warm-cream bg-butter/40 hover:bg-butter text-xs font-bold text-stone-charcoal flex items-center justify-center gap-1.5 transition"
+                      >
+                        <Edit className="w-3.5 h-3.5 text-burgundy" />
+                        <span>Edit Details</span>
+                      </button>
+                      {banner.type === 'hero' && !['hero-1', 'hero-2', 'hero-3'].includes(banner.id) && (
+                        <button
+                          onClick={() => handleDeleteBanner(banner.id)}
+                          className="p-2.5 rounded-xl border border-warm-cream text-rustic hover:text-red-700 hover:bg-red-50 transition"
+                          title="Delete slide"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
                     </div>
                   </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* ============================================================== */}
+          {/* 3. HEADINGS, TRUST BAR & FOOTER COPY (Zero Hardcoding!) */}
+          {/* ============================================================== */}
+          {activeTab === 'headings' && (
+            <form onSubmit={handleSaveSettings} className="space-y-6 max-w-3xl">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h1 className="font-serif text-2xl sm:text-3xl font-normal text-stone-charcoal">
+                    Website Headings &amp; Copy
+                  </h1>
+                  <p className="text-xs text-rustic">
+                    Wrap words in *asterisks* (e.g. Curated *Categories*) to make them italic serif.
+                  </p>
                 </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* ============================================================== */}
-        {/* TAB 5: STORE SETTINGS */}
-        {/* ============================================================== */}
-        {activeTab === 'settings' && (
-          <div className="max-w-2xl bg-white rounded-3xl p-6 sm:p-8 border border-warm-cream/80 shadow-soft space-y-5">
-            <div>
-              <h2 className="font-serif text-xl sm:text-2xl font-bold text-stone-charcoal">
-                Store Settings & Rules
-              </h2>
-              <p className="text-xs text-rustic">
-                These settings determine public discounts, coupon codes, and shipping calculations.
-              </p>
-            </div>
-
-            <form onSubmit={handleSaveSettings} className="space-y-4 text-xs">
-              <div>
-                <label className="font-bold text-stone-charcoal block mb-1">Active Promo Coupon Code</label>
-                <input
-                  type="text"
-                  value={settings.coupon_code || ''}
-                  onChange={(e) => setSettings({ ...settings, coupon_code: e.target.value.toUpperCase() })}
-                  className="w-full bg-butter/40 border border-warm-cream rounded-xl p-2.5 font-bold tracking-wider text-stone-charcoal outline-none focus:border-burgundy"
-                />
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 rounded-full bg-burgundy hover:bg-burgundy-hover text-white text-xs font-bold shadow-sm transition shrink-0"
+                >
+                  Save All Copy
+                </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              {/* Homepage Section Headings */}
+              <div className="bg-white rounded-3xl p-6 border border-warm-cream space-y-4">
+                <h3 className="font-serif text-lg text-stone-charcoal border-b border-warm-cream pb-2">
+                  Homepage Section Headings
+                </h3>
+
+                {[
+                  { prefix: 'categories', label: 'Section 1: Categories', hasCta: true },
+                  { prefix: 'new_arrivals', label: 'Section 2: New Arrivals', hasCta: true },
+                  { prefix: 'bestsellers', label: 'Section 3: Bestsellers', hasCta: true },
+                  { prefix: 'spotlights', label: 'Section 4: Spotlights', hasCta: false },
+                ].map((sec) => (
+                  <div key={sec.prefix} className="p-4 rounded-2xl bg-butter/25 border border-warm-cream/70 space-y-2.5">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-burgundy block">
+                      {sec.label}
+                    </span>
+                    <div className={`grid grid-cols-1 ${sec.hasCta ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-2.5`}>
+                      <div>
+                        <label className="text-[11px] font-semibold text-rustic block mb-1">Eyebrow Label</label>
+                        <input
+                          type="text"
+                          value={settings[`heading_${sec.prefix}_eyebrow`] || ''}
+                          onChange={(e) =>
+                            setSettings({ ...settings, [`heading_${sec.prefix}_eyebrow`]: e.target.value })
+                          }
+                          className={inputClass}
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[11px] font-semibold text-rustic block mb-1">Main Heading</label>
+                        <input
+                          type="text"
+                          value={settings[`heading_${sec.prefix}_title`] || ''}
+                          onChange={(e) =>
+                            setSettings({ ...settings, [`heading_${sec.prefix}_title`]: e.target.value })
+                          }
+                          className={inputClass}
+                        />
+                      </div>
+                      {sec.hasCta && (
+                        <div>
+                          <label className="text-[11px] font-semibold text-rustic block mb-1">Right Link Text</label>
+                          <input
+                            type="text"
+                            value={settings[`heading_${sec.prefix}_cta`] || ''}
+                            onChange={(e) =>
+                              setSettings({ ...settings, [`heading_${sec.prefix}_cta`]: e.target.value })
+                            }
+                            className={inputClass}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Trust Bar */}
+              <div className="bg-white rounded-3xl p-6 border border-warm-cream space-y-4">
+                <h3 className="font-serif text-lg text-stone-charcoal border-b border-warm-cream pb-2">
+                  Trust Bar (4 Highlights)
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {[1, 2, 3, 4].map((num) => (
+                    <div key={num} className="p-3 rounded-2xl bg-butter/25 border border-warm-cream/70 space-y-2">
+                      <span className="text-[10px] font-bold uppercase text-rustic">Badge {num}</span>
+                      <input
+                        type="text"
+                        placeholder="Title"
+                        value={settings[`trust_${num}_title`] || ''}
+                        onChange={(e) => setSettings({ ...settings, [`trust_${num}_title`]: e.target.value })}
+                        className={inputClass}
+                      />
+                      <input
+                        type="text"
+                        placeholder="Subtitle"
+                        value={settings[`trust_${num}_sub`] || ''}
+                        onChange={(e) => setSettings({ ...settings, [`trust_${num}_sub`]: e.target.value })}
+                        className={inputClass}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Footer Copy & Logo */}
+              <div className="bg-white rounded-3xl p-6 border border-warm-cream space-y-4">
+                <h3 className="font-serif text-lg text-stone-charcoal border-b border-warm-cream pb-2">
+                  Footer Branding &amp; Quote
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[11px] font-semibold text-rustic block mb-1">Top Label (e.g. Est. 2026)</label>
+                    <input
+                      type="text"
+                      value={settings.footer_est || ''}
+                      onChange={(e) => setSettings({ ...settings, footer_est: e.target.value })}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-semibold text-rustic block mb-1">Copyright Text</label>
+                    <input
+                      type="text"
+                      value={settings.footer_copyright || ''}
+                      onChange={(e) => setSettings({ ...settings, footer_copyright: e.target.value })}
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
                 <div>
-                  <label className="font-bold text-stone-charcoal block mb-1">Coupon Discount Amount (₹)</label>
+                  <label className="text-[11px] font-semibold text-rustic block mb-1">Editorial Quote</label>
                   <input
-                    type="number"
-                    value={settings.coupon_discount || ''}
-                    onChange={(e) => setSettings({ ...settings, coupon_discount: e.target.value })}
-                    className="w-full bg-butter/40 border border-warm-cream rounded-xl p-2.5 font-bold text-stone-charcoal outline-none focus:border-burgundy"
+                    type="text"
+                    value={settings.footer_quote || ''}
+                    onChange={(e) => setSettings({ ...settings, footer_quote: e.target.value })}
+                    className={inputClass}
                   />
                 </div>
-
                 <div>
-                  <label className="font-bold text-stone-charcoal block mb-1">Free Shipping Threshold (₹)</label>
-                  <input
-                    type="number"
-                    value={settings.free_shipping_threshold || ''}
-                    onChange={(e) => setSettings({ ...settings, free_shipping_threshold: e.target.value })}
-                    className="w-full bg-butter/40 border border-warm-cream rounded-xl p-2.5 font-bold text-stone-charcoal outline-none focus:border-burgundy"
-                  />
+                  <label className="text-[11px] font-semibold text-rustic block mb-1">Footer Logo Image</label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={settings.footer_logo || ''}
+                      onChange={(e) => setSettings({ ...settings, footer_logo: e.target.value })}
+                      className={inputClass}
+                    />
+                    <label className="cursor-pointer px-3 py-2 bg-butter hover:bg-warm-cream border border-warm-cream rounded-xl font-bold text-xs flex items-center gap-1 shrink-0">
+                      <Upload className="w-4 h-4 text-burgundy" />
+                      <span>Upload</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) =>
+                          handleFileUpload(e, (url) => setSettings({ ...settings, footer_logo: url }))
+                        }
+                      />
+                    </label>
+                  </div>
                 </div>
-              </div>
-
-              <div>
-                <label className="font-bold text-stone-charcoal block mb-1">Customer Support Phone</label>
-                <input
-                  type="text"
-                  value={settings.support_phone || ''}
-                  onChange={(e) => setSettings({ ...settings, support_phone: e.target.value })}
-                  className="w-full bg-butter/40 border border-warm-cream rounded-xl p-2.5 text-stone-charcoal outline-none focus:border-burgundy"
-                />
-              </div>
-
-              <div>
-                <label className="font-bold text-stone-charcoal block mb-1">Customer Support Email</label>
-                <input
-                  type="email"
-                  value={settings.support_email || ''}
-                  onChange={(e) => setSettings({ ...settings, support_email: e.target.value })}
-                  className="w-full bg-butter/40 border border-warm-cream rounded-xl p-2.5 text-stone-charcoal outline-none focus:border-burgundy"
-                />
               </div>
 
               <button
                 type="submit"
                 className="w-full py-3 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-bold text-xs shadow-md transition"
               >
-                Save Settings to Database
+                Save Headings &amp; Copy to Database
               </button>
             </form>
-          </div>
-        )}
+          )}
+
+          {/* ============================================================== */}
+          {/* 4. CATEGORIES MANAGER */}
+          {/* ============================================================== */}
+          {activeTab === 'categories' && (
+            <div className="space-y-6">
+              <div>
+                <h1 className="font-serif text-2xl sm:text-3xl font-normal text-stone-charcoal">
+                  Categories Manager
+                </h1>
+                <p className="text-xs text-rustic">
+                  Update category titles, descriptions, and upload new category card photos.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                {categories.map((cat) => (
+                  <div
+                    key={cat.id}
+                    className="bg-white rounded-3xl p-4 border border-warm-cream/80 shadow-soft flex flex-col justify-between space-y-3"
+                  >
+                    <div>
+                      <div className="aspect-[4/3] rounded-2xl overflow-hidden bg-butter/40 mb-3">
+                        <img src={cat.image} alt={cat.name} className="w-full h-full object-cover" />
+                      </div>
+                      <h3 className="font-serif text-lg text-stone-charcoal">{cat.name}</h3>
+                      <p className="text-[11px] font-medium text-burgundy">{cat.tagline}</p>
+                      <p className="text-xs text-rustic mt-1 line-clamp-2">{cat.description}</p>
+                    </div>
+                    <button
+                      onClick={() => setEditingCategory(cat)}
+                      className="w-full py-2.5 rounded-xl border border-warm-cream bg-butter/40 hover:bg-butter text-xs font-bold text-stone-charcoal flex items-center justify-center gap-1.5 transition"
+                    >
+                      <Edit className="w-3.5 h-3.5 text-burgundy" />
+                      <span>Edit Category</span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* ============================================================== */}
+          {/* 5. PRODUCTS & INVENTORY */}
+          {/* ============================================================== */}
+          {activeTab === 'products' && (
+            <div className="space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h1 className="font-serif text-2xl sm:text-3xl font-normal text-stone-charcoal">
+                    Products &amp; Inventory
+                  </h1>
+                  <p className="text-xs text-rustic">
+                    Add new jewellery, upload product images, and adjust pricing &amp; stock.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setIsNewProductModalOpen(true)}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-burgundy hover:bg-burgundy-hover text-white text-xs font-bold shadow-sm transition w-fit"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Add New Product</span>
+                </button>
+              </div>
+
+              <div className="bg-white rounded-3xl border border-warm-cream/80 overflow-hidden shadow-soft">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-butter/50 text-rustic font-semibold border-b border-warm-cream">
+                      <tr>
+                        <th className="py-3 px-4">Item</th>
+                        <th className="py-3 px-3">Category</th>
+                        <th className="py-3 px-3">Price</th>
+                        <th className="py-3 px-3">Stock</th>
+                        <th className="py-3 px-3">Flags</th>
+                        <th className="py-3 px-4 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-warm-cream/50">
+                      {products.map((product) => (
+                        <tr key={product.id} className="hover:bg-butter/20 transition">
+                          <td className="py-3 px-4 flex items-center gap-3">
+                            <img
+                              src={product.images?.[0] || '/assets/products/classic-solitaire.jpg'}
+                              alt={product.name}
+                              className="w-11 h-11 rounded-xl object-cover bg-butter/30 border border-warm-cream/60 shrink-0"
+                            />
+                            <div>
+                              <span className="font-serif text-sm text-stone-charcoal block">{product.name}</span>
+                              <span className="text-[11px] text-rustic">{product.purity}</span>
+                            </div>
+                          </td>
+                          <td className="py-3 px-3 capitalize font-medium">{product.category}</td>
+                          <td className="py-3 px-3">
+                            <span className="font-bold text-stone-charcoal">
+                              ₹{product.price?.toLocaleString('en-IN')}
+                            </span>
+                            <span className="text-[10px] text-rustic line-through block">
+                              ₹{product.originalPrice?.toLocaleString('en-IN')}
+                            </span>
+                          </td>
+                          <td className="py-3 px-3">
+                            <span className={(product.stockQuantity || 0) <= 20 ? 'text-burgundy font-bold' : ''}>
+                              {product.stockQuantity ?? 45} units
+                            </span>
+                          </td>
+                          <td className="py-3 px-3 space-x-1">
+                            {product.isBestseller && (
+                              <span className="text-[9px] bg-golden/20 text-stone-charcoal px-1.5 py-0.5 rounded font-medium">
+                                Bestseller
+                              </span>
+                            )}
+                            {product.isNew && (
+                              <span className="text-[9px] bg-burgundy/10 text-burgundy px-1.5 py-0.5 rounded font-medium">
+                                New
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-3 px-4 text-right">
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                onClick={() => setEditingProduct(product)}
+                                className="p-1.5 rounded-lg text-rustic hover:text-burgundy hover:bg-butter transition"
+                              >
+                                <Edit className="w-4 h-4" />
+                              </button>
+                              <button
+                                onClick={() => handleDeleteProduct(product.id)}
+                                className="p-1.5 rounded-lg text-rustic hover:text-red-700 hover:bg-red-50 transition"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ============================================================== */}
+          {/* 6. SPLASH SCREEN MANAGER */}
+          {/* ============================================================== */}
+          {activeTab === 'splash' && (
+            <form onSubmit={handleSaveSettings} className="max-w-2xl bg-white rounded-3xl p-6 sm:p-8 border border-warm-cream shadow-soft space-y-5">
+              <div>
+                <h1 className="font-serif text-2xl sm:text-3xl font-normal text-stone-charcoal">
+                  Splash Screen Video
+                </h1>
+                <p className="text-xs text-rustic">
+                  Upload a new 9:16 mobile splash video, toggle it on/off, or adjust how long it plays.
+                </p>
+              </div>
+
+              <div className="flex items-center justify-between p-4 rounded-2xl bg-butter/40 border border-warm-cream">
+                <div>
+                  <span className="text-xs font-bold text-stone-charcoal block">Show Splash Screen on Launch</span>
+                  <span className="text-[11px] text-rustic">Disable if you want visitors to land straight on Home.</span>
+                </div>
+                <select
+                  value={settings.splash_enabled || '1'}
+                  onChange={(e) => setSettings({ ...settings, splash_enabled: e.target.value })}
+                  className="bg-white border border-warm-cream rounded-xl px-3 py-1.5 text-xs font-semibold outline-none focus:border-burgundy"
+                >
+                  <option value="1">Enabled</option>
+                  <option value="0">Disabled</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-stone-charcoal block mb-1">
+                  Auto-Dismiss Duration (milliseconds)
+                </label>
+                <input
+                  type="number"
+                  value={settings.splash_duration || '4000'}
+                  onChange={(e) => setSettings({ ...settings, splash_duration: e.target.value })}
+                  className={inputClass}
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-stone-charcoal block mb-1">
+                  Splash Video URL / Upload (.mp4)
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={settings.splash_video || ''}
+                    onChange={(e) => setSettings({ ...settings, splash_video: e.target.value })}
+                    className={inputClass}
+                  />
+                  <label className="cursor-pointer px-4 py-2 bg-butter hover:bg-warm-cream border border-warm-cream rounded-xl font-bold text-xs flex items-center gap-1.5 shrink-0">
+                    <Upload className="w-4 h-4 text-burgundy" />
+                    <span>{uploadingImage ? 'Uploading...' : 'Upload Video'}</span>
+                    <input
+                      type="file"
+                      accept="video/*"
+                      className="hidden"
+                      onChange={(e) =>
+                        handleFileUpload(e, (url) => setSettings({ ...settings, splash_video: url }))
+                      }
+                    />
+                  </label>
+                </div>
+
+                {settings.splash_video && (
+                  <div className="mt-3 w-40 aspect-[9/16] rounded-2xl overflow-hidden border border-warm-cream bg-black">
+                    <video
+                      src={settings.splash_video}
+                      autoPlay
+                      muted
+                      loop
+                      playsInline
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="submit"
+                className="w-full py-3 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-bold text-xs shadow-md transition"
+              >
+                Save Splash Settings
+              </button>
+            </form>
+          )}
+
+          {/* ============================================================== */}
+          {/* 7. ORDERS */}
+          {/* ============================================================== */}
+          {activeTab === 'orders' && (
+            <div className="space-y-6">
+              <div>
+                <h1 className="font-serif text-2xl sm:text-3xl font-normal text-stone-charcoal">
+                  Customer Orders ({orders.length})
+                </h1>
+                <p className="text-xs text-rustic">Track orders and update delivery statuses in real time.</p>
+              </div>
+
+              <div className="space-y-4">
+                {orders.map((order) => (
+                  <div
+                    key={order.id}
+                    className="bg-white rounded-3xl p-5 sm:p-6 border border-warm-cream/80 shadow-soft space-y-4"
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-warm-cream/60 gap-2">
+                      <div>
+                        <span className="font-serif text-lg text-stone-charcoal">Order #{order.id}</span>
+                        <span className="text-xs text-rustic block">
+                          Placed on {order.created_at?.slice(0, 16)} • Payment: {order.payment_method}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-semibold text-rustic">Status:</span>
+                        <select
+                          value={order.status}
+                          onChange={(e) => handleUpdateOrderStatus(order.id, e.target.value)}
+                          className="text-xs font-bold py-1.5 px-3 rounded-full border border-warm-cream bg-butter/40 outline-none cursor-pointer"
+                        >
+                          <option value="Confirmed">Confirmed</option>
+                          <option value="Processing">Processing</option>
+                          <option value="Shipped">Shipped</option>
+                          <option value="Delivered">Delivered</option>
+                          <option value="Cancelled">Cancelled</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                      <div>
+                        <span className="font-bold text-stone-charcoal block mb-1">Customer</span>
+                        <p className="text-stone-charcoal">{order.customer_name}</p>
+                        <p className="text-rustic">{order.customer_email}</p>
+                        <p className="text-rustic">{order.customer_phone}</p>
+                      </div>
+                      <div>
+                        <span className="font-bold text-stone-charcoal block mb-1">Delivery Address</span>
+                        <p className="text-rustic">
+                          {order.deliveryAddress?.line1}, {order.deliveryAddress?.city} -{' '}
+                          {order.deliveryAddress?.pincode}, {order.deliveryAddress?.state}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="bg-butter/30 rounded-2xl p-3 border border-warm-cream/60">
+                      <div className="space-y-1.5">
+                        {order.items?.map((it, idx) => (
+                          <div key={idx} className="flex justify-between text-xs text-stone-charcoal">
+                            <span>
+                              {it.name || it.product?.name} {it.size ? `(Size: ${it.size})` : ''} ×{' '}
+                              {it.quantity || 1}
+                            </span>
+                            <span className="font-bold">
+                              ₹{((it.price || it.product?.price || 0) * (it.quantity || 1)).toLocaleString('en-IN')}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="mt-3 pt-2 border-t border-warm-cream/60 flex justify-between text-xs font-bold text-stone-charcoal">
+                        <span>Total Paid</span>
+                        <span className="font-serif text-sm">₹{order.total?.toLocaleString('en-IN')}</span>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* ============================================================== */}
+          {/* 8. STORE RULES & SUPPORT */}
+          {/* ============================================================== */}
+          {activeTab === 'settings' && (
+            <div className="max-w-2xl bg-white rounded-3xl p-6 sm:p-8 border border-warm-cream/80 shadow-soft space-y-5">
+              <div>
+                <h1 className="font-serif text-2xl sm:text-3xl font-normal text-stone-charcoal">
+                  Store Rules &amp; Support
+                </h1>
+                <p className="text-xs text-rustic">
+                  Controls active promo codes, shipping thresholds, and customer care contact details.
+                </p>
+              </div>
+
+              <form onSubmit={handleSaveSettings} className="space-y-4 text-xs">
+                <div>
+                  <label className="font-bold text-stone-charcoal block mb-1">Active Promo Coupon Code</label>
+                  <input
+                    type="text"
+                    value={settings.coupon_code || ''}
+                    onChange={(e) => setSettings({ ...settings, coupon_code: e.target.value.toUpperCase() })}
+                    className={inputClass}
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="font-bold text-stone-charcoal block mb-1">Coupon Discount (₹)</label>
+                    <input
+                      type="number"
+                      value={settings.coupon_discount || ''}
+                      onChange={(e) => setSettings({ ...settings, coupon_discount: e.target.value })}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className="font-bold text-stone-charcoal block mb-1">Free Shipping Above (₹)</label>
+                    <input
+                      type="number"
+                      value={settings.free_shipping_threshold || ''}
+                      onChange={(e) => setSettings({ ...settings, free_shipping_threshold: e.target.value })}
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="font-bold text-stone-charcoal block mb-1">Customer Support Phone</label>
+                  <input
+                    type="text"
+                    value={settings.support_phone || ''}
+                    onChange={(e) => setSettings({ ...settings, support_phone: e.target.value })}
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-stone-charcoal block mb-1">Customer Support Email</label>
+                  <input
+                    type="email"
+                    value={settings.support_email || ''}
+                    onChange={(e) => setSettings({ ...settings, support_email: e.target.value })}
+                    className={inputClass}
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="w-full py-3 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-bold text-xs shadow-md transition"
+                >
+                  Save Settings to Database
+                </button>
+              </form>
+            </div>
+          )}
+        </main>
       </div>
 
       {/* ============================================================== */}
@@ -847,22 +1256,51 @@ export default function AdminView() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in">
           <div className="w-full max-w-lg bg-white rounded-3xl p-6 shadow-2xl border border-warm-cream space-y-4 max-h-[90vh] overflow-y-auto text-xs">
             <div className="flex items-center justify-between pb-2 border-b border-warm-cream">
-              <h3 className="font-serif text-lg font-bold text-stone-charcoal">
-                Edit Banner ({editingBanner.id})
-              </h3>
+              <div>
+                <span className="text-[10px] uppercase tracking-wider text-burgundy font-bold block">
+                  {BANNER_TYPE_LABELS[editingBanner.type] || editingBanner.type}
+                </span>
+                <h3 className="font-serif text-lg text-stone-charcoal">Edit Banner</h3>
+              </div>
               <button onClick={() => setEditingBanner(null)} className="p-1 rounded-full hover:bg-butter">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="font-bold text-stone-charcoal block mb-1">Eyebrow / Badge</label>
+                  <input
+                    type="text"
+                    value={editingBanner.badge || ''}
+                    onChange={(e) => setEditingBanner({ ...editingBanner, badge: e.target.value })}
+                    placeholder="e.g. The Inner Circle"
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-stone-charcoal block mb-1">Visibility</label>
+                  <select
+                    value={editingBanner.is_active ? 1 : 0}
+                    onChange={(e) =>
+                      setEditingBanner({ ...editingBanner, is_active: parseInt(e.target.value, 10) })
+                    }
+                    className={inputClass}
+                  >
+                    <option value={1}>Live (Visible)</option>
+                    <option value={0}>Hidden</option>
+                  </select>
+                </div>
+              </div>
+
               <div>
                 <label className="font-bold text-stone-charcoal block mb-1">Banner Title</label>
                 <input
                   type="text"
                   value={editingBanner.title}
                   onChange={(e) => setEditingBanner({ ...editingBanner, title: e.target.value })}
-                  className="w-full bg-butter/30 border border-warm-cream rounded-xl p-2.5 text-stone-charcoal outline-none focus:border-burgundy"
+                  className={inputClass}
                 />
               </div>
 
@@ -872,18 +1310,18 @@ export default function AdminView() {
                   type="text"
                   value={editingBanner.subtitle || ''}
                   onChange={(e) => setEditingBanner({ ...editingBanner, subtitle: e.target.value })}
-                  className="w-full bg-butter/30 border border-warm-cream rounded-xl p-2.5 text-stone-charcoal outline-none focus:border-burgundy"
+                  className={inputClass}
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="font-bold text-stone-charcoal block mb-1">CTA Button Text</label>
+                  <label className="font-bold text-stone-charcoal block mb-1">Button Text (CTA)</label>
                   <input
                     type="text"
                     value={editingBanner.cta || ''}
                     onChange={(e) => setEditingBanner({ ...editingBanner, cta: e.target.value })}
-                    className="w-full bg-butter/30 border border-warm-cream rounded-xl p-2.5 text-stone-charcoal outline-none focus:border-burgundy"
+                    className={inputClass}
                   />
                 </div>
                 <div>
@@ -891,7 +1329,7 @@ export default function AdminView() {
                   <select
                     value={editingBanner.target_category || 'rings'}
                     onChange={(e) => setEditingBanner({ ...editingBanner, target_category: e.target.value })}
-                    className="w-full bg-butter/30 border border-warm-cream rounded-xl p-2.5 text-stone-charcoal outline-none focus:border-burgundy"
+                    className={inputClass}
                   >
                     {categories.map((c) => (
                       <option key={c.id} value={c.id}>
@@ -902,19 +1340,18 @@ export default function AdminView() {
                 </div>
               </div>
 
-              {/* Image URL & Upload button */}
               <div>
-                <label className="font-bold text-stone-charcoal block mb-1">Banner Image URL / Upload</label>
+                <label className="font-bold text-stone-charcoal block mb-1">Banner Image / Video URL</label>
                 <div className="flex gap-2">
                   <input
                     type="text"
                     value={editingBanner.image}
                     onChange={(e) => setEditingBanner({ ...editingBanner, image: e.target.value })}
-                    className="flex-1 bg-butter/30 border border-warm-cream rounded-xl p-2.5 text-stone-charcoal outline-none focus:border-burgundy"
+                    className={inputClass}
                   />
                   <label className="cursor-pointer px-3 py-2 bg-butter hover:bg-warm-cream border border-warm-cream rounded-xl font-bold text-xs flex items-center gap-1 shrink-0">
                     <Upload className="w-4 h-4 text-burgundy" />
-                    <span>Upload</span>
+                    <span>{uploadingImage ? 'Uploading...' : 'Upload'}</span>
                     <input
                       type="file"
                       accept="image/*,video/*"
@@ -925,7 +1362,6 @@ export default function AdminView() {
                     />
                   </label>
                 </div>
-                {/* Live Image / Video Preview */}
                 {editingBanner.image && (
                   <div className="mt-2 aspect-[16/7] rounded-xl overflow-hidden border border-warm-cream bg-butter/30">
                     {editingBanner.image?.match(/\.(mp4|webm)($|\?)/i) ? (
@@ -966,13 +1402,97 @@ export default function AdminView() {
       )}
 
       {/* ============================================================== */}
+      {/* EDIT CATEGORY MODAL */}
+      {/* ============================================================== */}
+      {editingCategory && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in">
+          <div className="w-full max-w-md bg-white rounded-3xl p-6 shadow-2xl border border-warm-cream space-y-4 text-xs">
+            <div className="flex items-center justify-between pb-2 border-b border-warm-cream">
+              <h3 className="font-serif text-lg text-stone-charcoal">Edit Category</h3>
+              <button onClick={() => setEditingCategory(null)} className="p-1 rounded-full hover:bg-butter">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="space-y-3">
+              <div>
+                <label className="font-bold text-stone-charcoal block mb-1">Category Name</label>
+                <input
+                  type="text"
+                  value={editingCategory.name}
+                  onChange={(e) => setEditingCategory({ ...editingCategory, name: e.target.value })}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className="font-bold text-stone-charcoal block mb-1">Tagline</label>
+                <input
+                  type="text"
+                  value={editingCategory.tagline || ''}
+                  onChange={(e) => setEditingCategory({ ...editingCategory, tagline: e.target.value })}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className="font-bold text-stone-charcoal block mb-1">Description</label>
+                <textarea
+                  rows={2}
+                  value={editingCategory.description || ''}
+                  onChange={(e) => setEditingCategory({ ...editingCategory, description: e.target.value })}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className="font-bold text-stone-charcoal block mb-1">Category Photo</label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={editingCategory.image}
+                    onChange={(e) => setEditingCategory({ ...editingCategory, image: e.target.value })}
+                    className={inputClass}
+                  />
+                  <label className="cursor-pointer px-3 py-2 bg-butter hover:bg-warm-cream border border-warm-cream rounded-xl font-bold text-xs flex items-center gap-1 shrink-0">
+                    <Upload className="w-4 h-4 text-burgundy" />
+                    <span>{uploadingImage ? 'Uploading...' : 'Upload'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) =>
+                        handleFileUpload(e, (url) => setEditingCategory({ ...editingCategory, image: url }))
+                      }
+                    />
+                  </label>
+                </div>
+              </div>
+              <div className="pt-2 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingCategory(null)}
+                  className="flex-1 py-2.5 rounded-full border border-warm-cream text-rustic hover:bg-butter font-bold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSaveCategory(editingCategory)}
+                  className="flex-1 py-2.5 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-bold shadow-sm"
+                >
+                  Save Category
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================== */}
       {/* EDIT PRODUCT MODAL */}
       {/* ============================================================== */}
       {editingProduct && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in">
           <div className="w-full max-w-lg bg-white rounded-3xl p-6 shadow-2xl border border-warm-cream space-y-4 max-h-[90vh] overflow-y-auto text-xs">
             <div className="flex items-center justify-between pb-2 border-b border-warm-cream">
-              <h3 className="font-serif text-lg font-bold text-stone-charcoal">Edit Product</h3>
+              <h3 className="font-serif text-lg text-stone-charcoal">Edit Product</h3>
               <button onClick={() => setEditingProduct(null)} className="p-1 rounded-full hover:bg-butter">
                 <X className="w-5 h-5" />
               </button>
@@ -985,7 +1505,7 @@ export default function AdminView() {
                   type="text"
                   value={editingProduct.name}
                   onChange={(e) => setEditingProduct({ ...editingProduct, name: e.target.value })}
-                  className="w-full bg-butter/30 border border-warm-cream rounded-xl p-2.5 text-stone-charcoal outline-none focus:border-burgundy"
+                  className={inputClass}
                 />
               </div>
 
@@ -996,7 +1516,7 @@ export default function AdminView() {
                     type="number"
                     value={editingProduct.price}
                     onChange={(e) => setEditingProduct({ ...editingProduct, price: e.target.value })}
-                    className="w-full bg-butter/30 border border-warm-cream rounded-xl p-2.5 text-stone-charcoal outline-none focus:border-burgundy"
+                    className={inputClass}
                   />
                 </div>
                 <div>
@@ -1011,14 +1531,14 @@ export default function AdminView() {
                         original_price: e.target.value,
                       })
                     }
-                    className="w-full bg-butter/30 border border-warm-cream rounded-xl p-2.5 text-stone-charcoal outline-none focus:border-burgundy"
+                    className={inputClass}
                   />
                 </div>
                 <div>
                   <label className="font-bold text-stone-charcoal block mb-1">Stock Units</label>
                   <input
                     type="number"
-                    value={editingProduct.stockQuantity || editingProduct.stock_quantity || 45}
+                    value={editingProduct.stockQuantity ?? editingProduct.stock_quantity ?? 45}
                     onChange={(e) =>
                       setEditingProduct({
                         ...editingProduct,
@@ -1026,44 +1546,66 @@ export default function AdminView() {
                         stock_quantity: e.target.value,
                       })
                     }
-                    className="w-full bg-butter/30 border border-warm-cream rounded-xl p-2.5 text-stone-charcoal outline-none focus:border-burgundy"
+                    className={inputClass}
                   />
                 </div>
               </div>
 
+              <div className="flex items-center gap-4 pt-1">
+                <label className="flex items-center gap-2 cursor-pointer font-semibold">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editingProduct.isBestseller)}
+                    onChange={(e) =>
+                      setEditingProduct({ ...editingProduct, isBestseller: e.target.checked })
+                    }
+                  />
+                  <span>Bestseller</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer font-semibold">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editingProduct.isNew)}
+                    onChange={(e) => setEditingProduct({ ...editingProduct, isNew: e.target.checked })}
+                  />
+                  <span>New Arrival</span>
+                </label>
+              </div>
+
               <div>
-                <label className="font-bold text-stone-charcoal block mb-1">Purity & Material</label>
+                <label className="font-bold text-stone-charcoal block mb-1">Purity &amp; Material</label>
                 <input
                   type="text"
                   value={editingProduct.purity || ''}
                   onChange={(e) => setEditingProduct({ ...editingProduct, purity: e.target.value })}
-                  className="w-full bg-butter/30 border border-warm-cream rounded-xl p-2.5 text-stone-charcoal outline-none focus:border-burgundy"
+                  className={inputClass}
                 />
               </div>
 
               <div>
-                <label className="font-bold text-stone-charcoal block mb-1">Product Description</label>
+                <label className="font-bold text-stone-charcoal block mb-1">Description</label>
                 <textarea
                   rows={3}
                   value={editingProduct.description || ''}
                   onChange={(e) => setEditingProduct({ ...editingProduct, description: e.target.value })}
-                  className="w-full bg-butter/30 border border-warm-cream rounded-xl p-2.5 text-stone-charcoal outline-none focus:border-burgundy"
+                  className={inputClass}
                 />
               </div>
 
-              {/* Upload New Photo for Product */}
               <div>
                 <label className="font-bold text-stone-charcoal block mb-1">Upload New Product Image</label>
                 <label className="cursor-pointer w-full py-2.5 bg-butter hover:bg-warm-cream border border-dashed border-burgundy/40 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition">
                   <Upload className="w-4 h-4 text-burgundy" />
-                  <span>Choose Image File to Upload</span>
+                  <span>{uploadingImage ? 'Uploading...' : 'Choose Image File to Upload'}</span>
                   <input
                     type="file"
                     accept="image/*"
                     className="hidden"
                     onChange={(e) =>
                       handleFileUpload(e, (url) => {
-                        const nextImages = Array.isArray(editingProduct.images) ? [url, ...editingProduct.images] : [url];
+                        const nextImages = Array.isArray(editingProduct.images)
+                          ? [url, ...editingProduct.images]
+                          : [url];
                         setEditingProduct({ ...editingProduct, images: nextImages });
                       })
                     }
@@ -1104,7 +1646,7 @@ export default function AdminView() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in">
           <div className="w-full max-w-lg bg-white rounded-3xl p-6 shadow-2xl border border-warm-cream space-y-4 max-h-[90vh] overflow-y-auto text-xs">
             <div className="flex items-center justify-between pb-2 border-b border-warm-cream">
-              <h3 className="font-serif text-lg font-bold text-stone-charcoal">Add New Jewellery Item</h3>
+              <h3 className="font-serif text-lg text-stone-charcoal">Add New Jewellery Item</h3>
               <button onClick={() => setIsNewProductModalOpen(false)} className="p-1 rounded-full hover:bg-butter">
                 <X className="w-5 h-5" />
               </button>
@@ -1119,7 +1661,7 @@ export default function AdminView() {
                   placeholder="e.g. Royal Emerald Cut Ring"
                   value={newProductForm.name}
                   onChange={(e) => setNewProductForm({ ...newProductForm, name: e.target.value })}
-                  className="w-full bg-butter/30 border border-warm-cream rounded-xl p-2.5 text-stone-charcoal outline-none focus:border-burgundy"
+                  className={inputClass}
                 />
               </div>
 
@@ -1129,7 +1671,7 @@ export default function AdminView() {
                   <select
                     value={newProductForm.category}
                     onChange={(e) => setNewProductForm({ ...newProductForm, category: e.target.value })}
-                    className="w-full bg-butter/30 border border-warm-cream rounded-xl p-2.5 text-stone-charcoal outline-none focus:border-burgundy"
+                    className={inputClass}
                   >
                     {categories.map((c) => (
                       <option key={c.id} value={c.id}>
@@ -1144,7 +1686,7 @@ export default function AdminView() {
                     type="text"
                     value={newProductForm.purity}
                     onChange={(e) => setNewProductForm({ ...newProductForm, purity: e.target.value })}
-                    className="w-full bg-butter/30 border border-warm-cream rounded-xl p-2.5 text-stone-charcoal outline-none focus:border-burgundy"
+                    className={inputClass}
                   />
                 </div>
               </div>
@@ -1158,7 +1700,7 @@ export default function AdminView() {
                     placeholder="1490"
                     value={newProductForm.price}
                     onChange={(e) => setNewProductForm({ ...newProductForm, price: e.target.value })}
-                    className="w-full bg-butter/30 border border-warm-cream rounded-xl p-2.5 text-stone-charcoal outline-none focus:border-burgundy"
+                    className={inputClass}
                   />
                 </div>
                 <div>
@@ -1168,7 +1710,7 @@ export default function AdminView() {
                     placeholder="1990"
                     value={newProductForm.originalPrice}
                     onChange={(e) => setNewProductForm({ ...newProductForm, originalPrice: e.target.value })}
-                    className="w-full bg-butter/30 border border-warm-cream rounded-xl p-2.5 text-stone-charcoal outline-none focus:border-burgundy"
+                    className={inputClass}
                   />
                 </div>
                 <div>
@@ -1177,17 +1719,16 @@ export default function AdminView() {
                     type="number"
                     value={newProductForm.stockQuantity}
                     onChange={(e) => setNewProductForm({ ...newProductForm, stockQuantity: e.target.value })}
-                    className="w-full bg-butter/30 border border-warm-cream rounded-xl p-2.5 text-stone-charcoal outline-none focus:border-burgundy"
+                    className={inputClass}
                   />
                 </div>
               </div>
 
-              {/* Upload image */}
               <div>
                 <label className="font-bold text-stone-charcoal block mb-1">Product Photo</label>
                 <label className="cursor-pointer w-full py-2.5 bg-butter hover:bg-warm-cream border border-dashed border-burgundy/40 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition">
                   <Upload className="w-4 h-4 text-burgundy" />
-                  <span>Upload Photo from Device</span>
+                  <span>{uploadingImage ? 'Uploading...' : 'Upload Photo from Device'}</span>
                   <input
                     type="file"
                     accept="image/*"
@@ -1211,7 +1752,7 @@ export default function AdminView() {
                   placeholder="6, 7, 8, 9, 10"
                   value={newProductForm.sizes}
                   onChange={(e) => setNewProductForm({ ...newProductForm, sizes: e.target.value })}
-                  className="w-full bg-butter/30 border border-warm-cream rounded-xl p-2.5 text-stone-charcoal outline-none focus:border-burgundy"
+                  className={inputClass}
                 />
               </div>
 
@@ -1222,7 +1763,7 @@ export default function AdminView() {
                   placeholder="Crafted in 18K vermeil with brilliant sparkle..."
                   value={newProductForm.description}
                   onChange={(e) => setNewProductForm({ ...newProductForm, description: e.target.value })}
-                  className="w-full bg-butter/30 border border-warm-cream rounded-xl p-2.5 text-stone-charcoal outline-none focus:border-burgundy"
+                  className={inputClass}
                 />
               </div>
 

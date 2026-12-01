@@ -2,7 +2,7 @@ import React from 'react';
 import { useShop } from '../context/ShopContext';
 
 export default function Footer() {
-  const { setCurrentView, setActiveCategory, triggerSplash, showToast } = useShop();
+  const { setCurrentView, setActiveCategory, triggerSplash, showToast, storeSettings } = useShop();
 
   return (
     <footer className="bg-white text-stone-charcoal pt-12 sm:pt-16 pb-24 md:pb-12 border-t border-warm-cream">
@@ -10,7 +10,7 @@ export default function Footer() {
         {/* Elevated Centered Brand Hero (Matches Image 3, White Background + Burgundy Transparent Logo) */}
         <div className="flex flex-col items-center text-center pb-10 sm:pb-14">
           <span className="text-[10px] sm:text-[11px] uppercase tracking-[0.28em] text-rustic font-medium mb-4 sm:mb-5">
-            Est. 2026
+            {storeSettings.footer_est || 'Est. 2026'}
           </span>
 
           {/* Wide, unboxed transparent SMOL logo — blends directly onto white so it reads as elevated lettering */}
@@ -19,8 +19,8 @@ export default function Footer() {
             className="cursor-pointer select-none transition-opacity hover:opacity-90"
           >
             <img
-              src="/assets/smol-logo-with-tagline-transparent.png"
-              alt="SMOL — Beauty Beyond Trends"
+              src={storeSettings.footer_logo || '/assets/smol-logo-with-tagline-transparent.png'}
+              alt={storeSettings.store_name || 'SMOL — Beauty Beyond Trends'}
               className="w-[260px] sm:w-[420px] md:w-[520px] h-auto object-contain block mx-auto"
               loading="lazy"
             />
@@ -134,10 +134,8 @@ export default function Footer() {
 
             {/* Right Editorial Quote */}
             <div className="md:text-right">
-              <p className="font-serif italic text-xl sm:text-2xl font-normal text-stone-charcoal leading-snug">
-                Minimal pieces,
-                <br />
-                made to be lived in.
+              <p className="font-serif italic text-xl sm:text-2xl font-normal text-stone-charcoal leading-snug max-w-xs md:ml-auto">
+                {storeSettings.footer_quote || 'Minimal pieces, made to be lived in.'}
               </p>
             </div>
           </div>
@@ -145,7 +143,7 @@ export default function Footer() {
 
         {/* Bottom Copyright & Utility Row */}
         <div className="pt-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-[11px] text-rustic">
-          <p>© 2026 SMOL</p>
+          <p>{storeSettings.footer_copyright || '© 2026 SMOL'}</p>
           <div className="flex items-center gap-4 flex-wrap">
             <button
               onClick={triggerSplash}

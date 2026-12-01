@@ -4,7 +4,7 @@ import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
-import { query, get, run, seedDatabaseIfEmpty } from './database.js';
+import { query, get, run, seedDatabaseIfEmpty, useMySQL } from './database.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -53,6 +53,16 @@ const upload = multer({
 // Seed Database on startup
 seedDatabaseIfEmpty().catch((err) => {
   console.error('Database initialization error:', err);
+});
+
+// Health Check Endpoint (Reports live DB mode: mysql vs sqlite)
+app.get('/api/health', async (req, res) => {
+  try {
+    await get('SELECT 1 as ok');
+    res.json({ ok: true, db: useMySQL ? 'mysql' : 'sqlite' });
+  } catch (error) {
+    res.status(500).json({ ok: false, db: useMySQL ? 'mysql' : 'sqlite', error: error.message });
+  }
 });
 
 // ==========================================
@@ -104,6 +114,42 @@ app.put('/api/banners/:id', async (req, res) => {
 
     const updated = await get('SELECT * FROM banners WHERE id = ?', [id]);
     res.json(updated);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post('/api/banners', async (req, res) => {
+  try {
+    const { type, title, subtitle, cta, image, target_category, badge, sort_order, is_active } = req.body;
+    const id = `${type || 'hero'}-${Date.now()}`;
+    await run(
+      `INSERT INTO banners (id, type, title, subtitle, cta, image, target_category, badge, sort_order, is_active)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        id,
+        type || 'hero',
+        title || 'New Banner',
+        subtitle || '',
+        cta || 'Shop Now',
+        image || '/assets/banner-hero-retina.jpg',
+        target_category || 'rings',
+        badge || '',
+        parseInt(sort_order || 1, 10),
+        is_active !== undefined ? (is_active ? 1 : 0) : 1,
+      ]
+    );
+    const created = await get('SELECT * FROM banners WHERE id = ?', [id]);
+    res.status(201).json(created);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.delete('/api/banners/:id', async (req, res) => {
+  try {
+    await run('DELETE FROM banners WHERE id = ?', [req.params.id]);
+    res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }

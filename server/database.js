@@ -487,4 +487,41 @@ export async function seedDatabaseIfEmpty() {
       );
     }
   }
+
+  // Ensure all dynamic site headings, trust bar, footer, and splash settings exist
+  const ensureSettings = [
+    ['splash_enabled', '1'],
+    ['splash_video', '/assets/spalshscreen.mp4'],
+    ['splash_duration', '4000'],
+    ['heading_categories_eyebrow', 'The Collections'],
+    ['heading_categories_title', 'Curated *Categories*'],
+    ['heading_categories_cta', 'View All'],
+    ['heading_new_arrivals_eyebrow', 'Just Dropped'],
+    ['heading_new_arrivals_title', 'New *Arrivals*'],
+    ['heading_new_arrivals_cta', 'See All'],
+    ['heading_bestsellers_eyebrow', 'The Bestsellers'],
+    ['heading_bestsellers_title', 'Pieces you’ll *never take off*'],
+    ['heading_bestsellers_cta', 'Shop All'],
+    ['heading_spotlights_eyebrow', 'Curated Edits'],
+    ['heading_spotlights_title', 'Featured *Spotlights*'],
+    ['trust_1_title', 'Certified Purity'],
+    ['trust_1_sub', '100% Genuine'],
+    ['trust_2_title', 'Free Shipping'],
+    ['trust_2_sub', 'Above ₹1,000'],
+    ['trust_3_title', 'Easy Returns'],
+    ['trust_3_sub', '7 Days Hassle-Free'],
+    ['trust_4_title', 'Customer Care'],
+    ['trust_4_sub', 'Quick & Friendly'],
+    ['footer_est', 'Est. 2026'],
+    ['footer_quote', 'Minimal pieces, made to be lived in.'],
+    ['footer_copyright', '© 2026 SMOL'],
+    ['footer_logo', '/assets/smol-logo-with-tagline-transparent.png'],
+  ];
+
+  for (const [k, v] of ensureSettings) {
+    const existing = await get('SELECT `key` FROM store_settings WHERE `key` = ?', [k]);
+    if (!existing) {
+      await run('INSERT INTO store_settings (`key`, value) VALUES (?, ?)', [k, v]);
+    }
+  }
 }
