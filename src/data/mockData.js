@@ -413,6 +413,32 @@ export const INITIAL_BANNERS = [
     sort_order: 4,
     is_active: 1,
   },
+  // Split Banner (Before Footer)
+  {
+    id: 'banner-inner-circle',
+    type: 'inner_circle',
+    title: '10% off your first piece',
+    subtitle: 'Early access to new drops — including our signature solitaires and everyday 18K gold edits.',
+    cta: 'Shop Now',
+    image: '/assets/products/minimal-necklace.jpg',
+    target_category: 'rings',
+    badge: 'The Inner Circle',
+    sort_order: 1,
+    is_active: 1,
+  },
+  // Category Page Top Banner
+  {
+    id: 'banner-category-header',
+    type: 'category_banner',
+    title: 'Curated Fine Jewellery',
+    subtitle: 'Handcrafted 18K gold & solitaire designs.',
+    cta: 'Shop Now',
+    image: '/assets/banner-timeless-retina.jpg',
+    target_category: 'rings',
+    badge: 'The Collection',
+    sort_order: 1,
+    is_active: 1,
+  },
 ];
 
 export const INITIAL_SETTINGS = {

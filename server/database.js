@@ -296,6 +296,10 @@ export function seedDatabaseIfEmpty() {
       { id: 'spotlight-2', type: 'spotlight', title: 'Everyday 18K Gold', subtitle: 'Designed to Stay', cta: 'Shop Now', image: '/assets/products/ad-everyday.jpg', target_category: 'earrings', badge: null, sort_order: 2, is_active: 1 },
       { id: 'spotlight-3', type: 'spotlight', title: 'Royal Heritage', subtitle: 'Curated Bridal Edits', cta: 'Shop Now', image: '/assets/products/ad-heritage.jpg', target_category: 'collections', badge: null, sort_order: 3, is_active: 1 },
       { id: 'spotlight-4', type: 'spotlight', title: 'Velvet Gifting', subtitle: 'Signature Packaging', cta: 'Shop Now', image: '/assets/products/ad-gifting.jpg', target_category: 'necklaces', badge: null, sort_order: 4, is_active: 1 },
+
+      // Split Banner (Before Footer) & Category Top Banner
+      { id: 'banner-inner-circle', type: 'inner_circle', title: '10% off your first piece', subtitle: 'Early access to new drops — including our signature solitaires and everyday 18K gold edits.', cta: 'Shop Now', image: '/assets/products/minimal-necklace.jpg', target_category: 'rings', badge: 'The Inner Circle', sort_order: 1, is_active: 1 },
+      { id: 'banner-category-header', type: 'category_banner', title: 'Curated Fine Jewellery', subtitle: 'Handcrafted 18K gold & solitaire designs.', cta: 'Shop Now', image: '/assets/banner-timeless-retina.jpg', target_category: 'rings', badge: 'The Collection', sort_order: 1, is_active: 1 },
     ];
 
     for (const b of banners) {
@@ -354,6 +358,14 @@ export function seedDatabaseIfEmpty() {
 
     console.log('Database successfully seeded with authentic jewellery data!');
   }
+
+  // Ensure new banner slots exist even on already-seeded databases
+  const ensureBanner = db.prepare(`
+    INSERT OR IGNORE INTO banners (id, type, title, subtitle, cta, image, target_category, badge, sort_order, is_active)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  ensureBanner.run('banner-inner-circle', 'inner_circle', '10% off your first piece', 'Early access to new drops — including our signature solitaires and everyday 18K gold edits.', 'Shop Now', '/assets/products/minimal-necklace.jpg', 'rings', 'The Inner Circle', 1, 1);
+  ensureBanner.run('banner-category-header', 'category_banner', 'Curated Fine Jewellery', 'Handcrafted 18K gold & solitaire designs.', 'Shop Now', '/assets/banner-timeless-retina.jpg', 'rings', 'The Collection', 1, 1);
 }
 
 export default db;

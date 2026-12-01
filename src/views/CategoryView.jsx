@@ -1,5 +1,13 @@
 import React, { useState, useMemo } from 'react';
-import { SlidersHorizontal, ChevronDown, LayoutGrid, List, ChevronRight, X, Check } from 'lucide-react';
+import {
+  SlidersHorizontal,
+  LayoutGrid,
+  List,
+  ChevronRight,
+  Search,
+  X,
+  Check,
+} from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 import ProductCard from '../components/ProductCard';
 
@@ -9,24 +17,45 @@ export default function CategoryView() {
     setActiveCategory,
     categories,
     products,
+    banners,
     setCurrentView,
   } = useShop();
 
+  const [localSearch, setLocalSearch] = useState('');
   const [sortBy, setSortBy] = useState('popular'); // popular | price-asc | price-desc | rating
   const [layoutMode, setLayoutMode] = useState('grid'); // grid | list
   const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
+  const [activeFilterTab, setActiveFilterTab] = useState('category'); // category | price | sort | highlights
   const [priceFilter, setPriceFilter] = useState('all'); // all | under-1500 | 1500-2500 | above-2500
+  const [highlightFilter, setHighlightFilter] = useState('all'); // all | bestseller | new
 
   const currentCategoryData = categories.find((c) => c.id === activeCategory) || categories[0];
+  const categoryBanner = banners.find((b) => b.type === 'category_banner' && b.is_active);
+
+  const activeFilterCount =
+    (priceFilter !== 'all' ? 1 : 0) +
+    (sortBy !== 'popular' ? 1 : 0) +
+    (highlightFilter !== 'all' ? 1 : 0);
 
   // Filter & Sort Products
   const filteredProducts = useMemo(() => {
     let result = products.filter((p) => p.category === activeCategory);
 
-    // If category has few items, include others so catalog is rich and full
-    if (result.length < 4) {
+    // If category has few items and no search query, include others so catalog feels rich
+    if (!localSearch.trim() && result.length < 4) {
       const rest = products.filter((p) => p.category !== activeCategory);
       result = [...result, ...rest.slice(0, 4 - result.length)];
+    }
+
+    // Search filter (searches across all products if typing)
+    if (localSearch.trim()) {
+      const q = localSearch.toLowerCase();
+      result = products.filter(
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          p.category.toLowerCase().includes(q) ||
+          (p.description && p.description.toLowerCase().includes(q))
+      );
     }
 
     // Price filter
@@ -36,6 +65,13 @@ export default function CategoryView() {
       result = result.filter((p) => p.price >= 1500 && p.price <= 2500);
     } else if (priceFilter === 'above-2500') {
       result = result.filter((p) => p.price > 2500);
+    }
+
+    // Highlight filter
+    if (highlightFilter === 'bestseller') {
+      result = result.filter((p) => p.isBestseller || p.is_bestseller);
+    } else if (highlightFilter === 'new') {
+      result = result.filter((p) => p.isNew || p.is_new);
     }
 
     // Sort
@@ -48,10 +84,10 @@ export default function CategoryView() {
     }
 
     return result;
-  }, [products, activeCategory, priceFilter, sortBy]);
+  }, [products, activeCategory, localSearch, priceFilter, highlightFilter, sortBy]);
 
   return (
-    <div className="pb-20 md:pb-12 max-w-7xl mx-auto px-4 sm:px-6 pt-3 space-y-5">
+    <div className="pb-20 md:pb-12 max-w-7xl mx-auto px-4 sm:px-6 pt-3 space-y-4 sm:space-y-5">
       {/* Breadcrumb Navigation */}
       <nav className="flex items-center gap-1.5 text-xs text-rustic">
         <button
@@ -66,77 +102,71 @@ export default function CategoryView() {
         </span>
       </nav>
 
-      {/* Category Header */}
-      <div className="bg-white/80 rounded-3xl p-6 border border-warm-cream/80 shadow-soft">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <span className="text-[10px] uppercase tracking-[0.2em] text-rustic font-medium block mb-1">
-              The Collection
-            </span>
-            <h1 className="font-serif text-3xl sm:text-4xl font-normal text-stone-charcoal tracking-tight">
-              {currentCategoryData.name}
-            </h1>
-            <p className="text-xs sm:text-sm text-rustic mt-1.5 max-w-xl leading-relaxed">
-              {currentCategoryData.description}
-            </p>
-          </div>
-
-          {/* Category Chips Switcher */}
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
-            {categories.map((c) => (
-              <button
-                key={c.id}
-                onClick={() => setActiveCategory(c.id)}
-                className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${
-                  activeCategory === c.id
-                    ? 'bg-burgundy text-white shadow-sm'
-                    : 'bg-butter/70 text-stone-charcoal hover:bg-butter border border-warm-cream/60'
-                }`}
-              >
-                {c.name}
-              </button>
-            ))}
-          </div>
+      {/* 1. UPLOADABLE IMAGE BANNER (Same size as previous category header card) */}
+      <div className="relative w-full h-[168px] sm:h-[195px] rounded-3xl overflow-hidden border border-warm-cream/80 shadow-soft bg-stone-charcoal">
+        <img
+          src={categoryBanner?.image || currentCategoryData.image}
+          alt={categoryBanner?.title || currentCategoryData.name}
+          className="w-full h-full object-cover object-center"
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-stone-charcoal/80 via-stone-charcoal/35 to-transparent flex flex-col justify-end p-5 sm:p-7">
+          <span className="text-[10px] uppercase tracking-[0.22em] text-golden font-medium block mb-0.5">
+            {categoryBanner?.badge || 'The Collection'}
+          </span>
+          <h1 className="font-serif text-3xl sm:text-4xl font-normal text-white tracking-tight leading-none">
+            {currentCategoryData.name}
+          </h1>
+          <p className="text-[11px] sm:text-xs text-soft-cream/85 mt-1.5 line-clamp-1 max-w-md">
+            {categoryBanner?.subtitle || currentCategoryData.description}
+          </p>
         </div>
       </div>
 
-      {/* Filter and Sorting Toolbar (Matches Image 1 & 2) */}
-      <div className="flex items-center justify-between bg-white rounded-2xl p-2.5 px-4 border border-warm-cream/80 shadow-sm">
-        {/* Filter Button */}
-        <button
-          onClick={() => setIsFilterModalOpen(true)}
-          className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-butter/60 hover:bg-butter text-xs font-semibold text-stone-charcoal border border-warm-cream/60 transition"
-        >
-          <SlidersHorizontal className="w-3.5 h-3.5 text-burgundy" />
-          <span>Filter</span>
-          {priceFilter !== 'all' && (
-            <span className="w-2 h-2 rounded-full bg-burgundy" />
-          )}
-        </button>
-
-        {/* Sort & View Mode */}
-        <div className="flex items-center gap-3">
-          {/* Sort Dropdown */}
-          <div className="relative flex items-center gap-1.5 text-xs text-stone-charcoal">
-            <span className="text-rustic hidden sm:inline">Sort:</span>
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
-              className="bg-butter/60 border border-warm-cream/60 rounded-full py-1.5 pl-3 pr-7 text-xs font-semibold text-stone-charcoal appearance-none outline-none cursor-pointer hover:bg-butter transition"
+      {/* 2. SEARCH (60%) + MYNTRA-STYLE FILTER BAR (40%) */}
+      <div className="flex items-center gap-2 sm:gap-3 bg-white rounded-2xl p-2 border border-warm-cream/80 shadow-sm">
+        {/* 60% Search Input */}
+        <div className="w-[60%] relative flex items-center">
+          <Search className="w-4 h-4 text-rustic absolute left-3 pointer-events-none" />
+          <input
+            type="text"
+            value={localSearch}
+            onChange={(e) => setLocalSearch(e.target.value)}
+            placeholder={`Search ${currentCategoryData.name.toLowerCase()}...`}
+            className="w-full bg-butter/50 border border-warm-cream/80 rounded-xl pl-9 pr-8 py-2 text-xs text-stone-charcoal placeholder:text-rustic/70 outline-none focus:border-burgundy focus:bg-white transition"
+          />
+          {localSearch && (
+            <button
+              type="button"
+              onClick={() => setLocalSearch('')}
+              className="absolute right-2.5 text-rustic hover:text-burgundy"
+              aria-label="Clear search"
             >
-              <option value="popular">Popular</option>
-              <option value="price-asc">Price: Low to High</option>
-              <option value="price-desc">Price: High to Low</option>
-              <option value="rating">Top Rated</option>
-            </select>
-            <ChevronDown className="w-3 h-3 text-rustic absolute right-2.5 pointer-events-none" />
-          </div>
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
 
-          {/* Grid / List View Toggle */}
-          <div className="flex items-center bg-butter/60 rounded-full p-0.5 border border-warm-cream/60">
+        {/* Remaining 40%: Myntra-Style Filter Button + View Toggle */}
+        <div className="w-[40%] flex items-center justify-end gap-1.5 sm:gap-2">
+          <button
+            type="button"
+            onClick={() => setIsFilterModalOpen(true)}
+            className="flex-1 flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-butter/70 hover:bg-butter text-xs font-semibold text-stone-charcoal border border-warm-cream/80 transition"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5 text-burgundy shrink-0" />
+            <span>Filter</span>
+            {activeFilterCount > 0 && (
+              <span className="min-w-4 h-4 px-1 rounded-full bg-burgundy text-white text-[10px] font-bold flex items-center justify-center">
+                {activeFilterCount}
+              </span>
+            )}
+          </button>
+
+          {/* Compact Grid / List Toggle */}
+          <div className="hidden sm:flex items-center bg-butter/60 rounded-xl p-0.5 border border-warm-cream/60 shrink-0">
             <button
               onClick={() => setLayoutMode('grid')}
-              className={`p-1.5 rounded-full transition ${
+              className={`p-1.5 rounded-lg transition ${
                 layoutMode === 'grid' ? 'bg-burgundy text-white shadow-xs' : 'text-rustic hover:text-stone-charcoal'
               }`}
               aria-label="Grid layout"
@@ -145,7 +175,7 @@ export default function CategoryView() {
             </button>
             <button
               onClick={() => setLayoutMode('list')}
-              className={`p-1.5 rounded-full transition ${
+              className={`p-1.5 rounded-lg transition ${
                 layoutMode === 'list' ? 'bg-burgundy text-white shadow-xs' : 'text-rustic hover:text-stone-charcoal'
               }`}
               aria-label="List layout"
@@ -157,7 +187,23 @@ export default function CategoryView() {
       </div>
 
       {/* Product List / Grid */}
-      {layoutMode === 'grid' ? (
+      {filteredProducts.length === 0 ? (
+        <div className="bg-white rounded-3xl p-10 text-center border border-warm-cream/80 space-y-2">
+          <p className="font-serif text-xl text-stone-charcoal">No matching jewellery found</p>
+          <p className="text-xs text-rustic">Try clearing your search or adjusting your filters.</p>
+          <button
+            onClick={() => {
+              setLocalSearch('');
+              setPriceFilter('all');
+              setHighlightFilter('all');
+              setSortBy('popular');
+            }}
+            className="mt-2 px-5 py-2 rounded-full bg-burgundy text-white text-xs font-semibold"
+          >
+            Reset Filters
+          </button>
+        </div>
+      ) : layoutMode === 'grid' ? (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-5">
           {filteredProducts.map((product) => (
             <ProductCard key={product.id} product={product} />
@@ -171,12 +217,16 @@ export default function CategoryView() {
         </div>
       )}
 
-      {/* Filter Modal Drawer */}
+      {/* MYNTRA-STYLE SPLIT-PANE FILTER DRAWER */}
       {isFilterModalOpen && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="w-full max-w-md bg-porcelain rounded-t-3xl sm:rounded-3xl shadow-2xl border border-warm-cream overflow-hidden">
-            <div className="p-4 bg-butter/60 border-b border-warm-cream flex items-center justify-between">
-              <h3 className="font-serif text-lg font-bold text-stone-charcoal">Filter Jewellery</h3>
+          <div className="w-full max-w-lg bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-warm-cream overflow-hidden flex flex-col max-h-[82vh]">
+            {/* Header */}
+            <div className="px-5 py-3.5 bg-butter/50 border-b border-warm-cream flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <SlidersHorizontal className="w-4 h-4 text-burgundy" />
+                <h3 className="font-serif text-lg font-normal text-stone-charcoal">Filters</h3>
+              </div>
               <button
                 onClick={() => setIsFilterModalOpen(false)}
                 className="w-8 h-8 rounded-full flex items-center justify-center text-rustic hover:bg-white"
@@ -185,67 +235,150 @@ export default function CategoryView() {
               </button>
             </div>
 
-            <div className="p-5 space-y-4">
-              <div>
-                <label className="text-xs font-semibold text-rustic uppercase tracking-wider block mb-2">
-                  Price Range
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {[
+            {/* Split-Pane Body (Left Tabs + Right Options) */}
+            <div className="flex flex-1 min-h-[290px] overflow-hidden">
+              {/* Left Filter Categories */}
+              <div className="w-1/3 bg-butter/35 border-r border-warm-cream flex flex-col">
+                {[
+                  { id: 'category', label: 'Category' },
+                  { id: 'price', label: 'Price' },
+                  { id: 'sort', label: 'Sort By' },
+                  { id: 'highlights', label: 'Highlights' },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveFilterTab(tab.id)}
+                    className={`px-4 py-3.5 text-left text-xs font-semibold border-l-2 transition ${
+                      activeFilterTab === tab.id
+                        ? 'bg-white text-burgundy border-burgundy'
+                        : 'text-stone-charcoal/80 border-transparent hover:bg-butter/60'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Right Filter Options */}
+              <div className="w-2/3 p-4 overflow-y-auto space-y-2">
+                {activeFilterTab === 'category' &&
+                  categories.map((c) => {
+                    const selected = activeCategory === c.id;
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => setActiveCategory(c.id)}
+                        className={`w-full px-3 py-2.5 rounded-xl text-xs flex items-center justify-between border transition ${
+                          selected
+                            ? 'border-burgundy bg-burgundy/5 text-burgundy font-semibold'
+                            : 'border-warm-cream/60 text-stone-charcoal hover:bg-butter/30'
+                        }`}
+                      >
+                        <span>{c.name}</span>
+                        {selected && <Check className="w-4 h-4 text-burgundy" />}
+                      </button>
+                    );
+                  })}
+
+                {activeFilterTab === 'price' &&
+                  [
                     { id: 'all', label: 'All Prices' },
                     { id: 'under-1500', label: 'Under ₹1,500' },
-                    { id: '1500-2500', label: '₹1,500 - ₹2,500' },
+                    { id: '1500-2500', label: '₹1,500 – ₹2,500' },
                     { id: 'above-2500', label: 'Above ₹2,500' },
-                  ].map((option) => (
-                    <button
-                      key={option.id}
-                      onClick={() => setPriceFilter(option.id)}
-                      className={`p-2.5 rounded-xl text-xs font-semibold border text-left flex items-center justify-between transition ${
-                        priceFilter === option.id
-                          ? 'border-burgundy bg-burgundy/5 text-burgundy'
-                          : 'border-warm-cream bg-white text-stone-charcoal hover:bg-butter/30'
-                      }`}
-                    >
-                      <span>{option.label}</span>
-                      {priceFilter === option.id && <Check className="w-3.5 h-3.5 text-burgundy" />}
-                    </button>
-                  ))}
-                </div>
-              </div>
+                  ].map((opt) => {
+                    const selected = priceFilter === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setPriceFilter(opt.id)}
+                        className={`w-full px-3 py-2.5 rounded-xl text-xs flex items-center justify-between border transition ${
+                          selected
+                            ? 'border-burgundy bg-burgundy/5 text-burgundy font-semibold'
+                            : 'border-warm-cream/60 text-stone-charcoal hover:bg-butter/30'
+                        }`}
+                      >
+                        <span>{opt.label}</span>
+                        {selected && <Check className="w-4 h-4 text-burgundy" />}
+                      </button>
+                    );
+                  })}
 
-              <div>
-                <label className="text-xs font-semibold text-rustic uppercase tracking-wider block mb-2">
-                  Metal & Finish
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  {['18K Gold Vermeil', 'Solid 925 Silver', 'Rose Gold', 'Freshwater Pearl'].map((metal) => (
-                    <span
-                      key={metal}
-                      className="px-3 py-1.5 rounded-full bg-white border border-warm-cream text-xs text-stone-charcoal"
-                    >
-                      {metal}
-                    </span>
-                  ))}
-                </div>
-              </div>
+                {activeFilterTab === 'sort' &&
+                  [
+                    { id: 'popular', label: 'Popular' },
+                    { id: 'price-asc', label: 'Price: Low to High' },
+                    { id: 'price-desc', label: 'Price: High to Low' },
+                    { id: 'rating', label: 'Top Rated' },
+                  ].map((opt) => {
+                    const selected = sortBy === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setSortBy(opt.id)}
+                        className={`w-full px-3 py-2.5 rounded-xl text-xs flex items-center justify-between border transition ${
+                          selected
+                            ? 'border-burgundy bg-burgundy/5 text-burgundy font-semibold'
+                            : 'border-warm-cream/60 text-stone-charcoal hover:bg-butter/30'
+                        }`}
+                      >
+                        <span>{opt.label}</span>
+                        {selected && <Check className="w-4 h-4 text-burgundy" />}
+                      </button>
+                    );
+                  })}
 
-              <div className="pt-2 flex gap-3">
-                <button
-                  onClick={() => {
-                    setPriceFilter('all');
-                    setIsFilterModalOpen(false);
-                  }}
-                  className="flex-1 py-2.5 rounded-full border border-warm-cream text-xs font-semibold text-rustic hover:bg-butter"
-                >
-                  Reset
-                </button>
-                <button
-                  onClick={() => setIsFilterModalOpen(false)}
-                  className="flex-1 py-2.5 rounded-full bg-burgundy text-white text-xs font-semibold hover:bg-burgundy-hover shadow-md"
-                >
-                  Show Results
-                </button>
+                {activeFilterTab === 'highlights' &&
+                  [
+                    { id: 'all', label: 'All Jewellery' },
+                    { id: 'bestseller', label: 'Bestsellers Only' },
+                    { id: 'new', label: 'New Arrivals Only' },
+                  ].map((opt) => {
+                    const selected = highlightFilter === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setHighlightFilter(opt.id)}
+                        className={`w-full px-3 py-2.5 rounded-xl text-xs flex items-center justify-between border transition ${
+                          selected
+                            ? 'border-burgundy bg-burgundy/5 text-burgundy font-semibold'
+                            : 'border-warm-cream/60 text-stone-charcoal hover:bg-butter/30'
+                        }`}
+                      >
+                        <span>{opt.label}</span>
+                        {selected && <Check className="w-4 h-4 text-burgundy" />}
+                      </button>
+                    );
+                  })}
               </div>
+            </div>
+
+            {/* Bottom Clear / Apply Bar */}
+            <div className="p-3.5 border-t border-warm-cream bg-white flex gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setPriceFilter('all');
+                  setSortBy('popular');
+                  setHighlightFilter('all');
+                  setLocalSearch('');
+                }}
+                className="flex-1 py-2.5 rounded-xl border border-warm-cream text-xs font-semibold text-rustic hover:bg-butter/40 transition uppercase tracking-wider"
+              >
+                Clear All
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsFilterModalOpen(false)}
+                className="flex-1 py-2.5 rounded-xl bg-burgundy hover:bg-burgundy-hover text-white text-xs font-semibold shadow-sm transition uppercase tracking-wider"
+              >
+                Apply
+              </button>
             </div>
           </div>
         </div>

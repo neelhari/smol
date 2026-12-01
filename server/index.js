@@ -439,6 +439,18 @@ app.get('/api/stats', (req, res) => {
   }
 });
 
+// Serve built React frontend (dist) when running in production (e.g. Hostinger)
+const distDir = path.join(__dirname, '..', 'dist');
+if (fs.existsSync(distDir)) {
+  app.use(express.static(distDir));
+  app.use((req, res, next) => {
+    if (req.method === 'GET' && !req.path.startsWith('/api') && !req.path.startsWith('/uploads')) {
+      return res.sendFile(path.join(distDir, 'index.html'));
+    }
+    next();
+  });
+}
+
 // Start Express Server
 app.listen(PORT, () => {
   console.log(`SMOL Jewellery Backend API running on http://localhost:${PORT}`);
