@@ -2,7 +2,7 @@ import React from 'react';
 import { useShop } from '../context/ShopContext';
 
 export default function Footer() {
-  const { setCurrentView, setActiveCategory, triggerSplash, showToast, storeSettings } = useShop();
+  const { setCurrentView, setActiveCategory, showToast, storeSettings } = useShop();
 
   return (
     <footer className="bg-white text-stone-charcoal pt-12 sm:pt-16 pb-24 md:pb-12 border-t border-warm-cream">
@@ -203,25 +203,9 @@ export default function Footer() {
           </div>
         </div>
 
-        {/* Bottom Copyright & Utility Row */}
+        {/* Bottom Copyright Row */}
         <div className="pt-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-[11px] text-rustic">
           <p>{storeSettings.footer_copyright || '© 2026 SMOL'}</p>
-          <div className="flex items-center gap-4 flex-wrap">
-            <button
-              onClick={triggerSplash}
-              className="text-stone-charcoal/80 hover:text-burgundy hover:underline font-medium transition"
-              title="Watch the brand splash screen intro video"
-            >
-              ▶ Replay Splash Screen
-            </button>
-            <span>•</span>
-            <button
-              onClick={() => setCurrentView('admin')}
-              className="text-burgundy hover:underline font-semibold"
-            >
-              ⚙ Admin Panel
-            </button>
-          </div>
         </div>
       </div>
     </footer>

@@ -179,20 +179,19 @@ export default function Navbar() {
 
                 <button
                   onClick={() => {
-                    setCurrentView('admin');
+                    setCurrentView('about');
                     setIsMobileMenuOpen(false);
                   }}
-                  className="w-full text-left px-3 py-2.5 rounded-xl text-sm font-bold text-burgundy bg-burgundy/5 hover:bg-burgundy/10 flex items-center justify-between border border-burgundy/20"
+                  className="w-full text-left px-3 py-2.5 rounded-xl text-sm font-medium text-stone-charcoal hover:bg-butter flex items-center gap-2.5"
                 >
-                  <span>⚙ Admin Dashboard</span>
-                  <span className="text-[10px] bg-burgundy text-white px-2 py-0.5 rounded-full">Suite</span>
+                  <span>About Us</span>
                 </button>
               </div>
 
               {/* Customer Care info */}
               <div className="py-4 px-3 text-xs text-rustic space-y-1">
                 <p className="font-semibold text-stone-charcoal">Need Assistance?</p>
-                <p>Call or WhatsApp: +91 98765 43210</p>
+                <p>Call or WhatsApp: +91 96035 63863</p>
                 <p>Mon - Sat, 10 AM to 7 PM IST</p>
               </div>
             </div>
