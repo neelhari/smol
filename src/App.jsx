@@ -14,6 +14,7 @@ import CheckoutView from './views/CheckoutView';
 import AccountView from './views/AccountView';
 import WishlistView from './views/WishlistView';
 import AdminView from './views/AdminView';
+import AboutView from './views/AboutView';
 
 function MainContent() {
   const { currentView, setCurrentView, toastMessage, showSplash, setShowSplash, storeSettings } = useShop();
@@ -66,6 +67,7 @@ function MainContent() {
         {currentView === 'checkout' && <CheckoutView />}
         {currentView === 'account' && <AccountView />}
         {currentView === 'wishlist' && <WishlistView />}
+        {currentView === 'about' && <AboutView />}
       </main>
 
       {/* Footer */}

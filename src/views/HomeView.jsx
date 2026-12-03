@@ -426,174 +426,133 @@ export default function HomeView() {
           </button>
         </div>
 
-        {/* 6-CARD ASYMMETRIC BENTO / ZIGZAG GRID (Option A — Clean Photos, No Heavy Effects) */}
+        {/* 3-CARD EDITORIAL PATTERN (Exact Image 1 Layout — Title Only, No Subtitles) */}
         {(newArrivalsBanner || newArrivalsList.length > 0 || categories.length > 0) && (() => {
-          const tile1 = newArrivalsBanner
+          const leftCard = newArrivalsBanner
             ? {
-              title: newArrivalsBanner.title || 'New Arrivals',
-              tag: newArrivalsBanner.badge || 'Just Dropped',
-              image: newArrivalsBanner.image,
-              onClick: () => setActiveCategory(newArrivalsBanner.target_category || 'rings'),
-            }
+                title: newArrivalsBanner.title || 'New Arrivals',
+                image: newArrivalsBanner.image,
+                onClick: () => setActiveCategory(newArrivalsBanner.target_category || 'rings'),
+              }
             : newArrivalsList[0]
-              ? {
+            ? {
                 title: newArrivalsList[0].name,
-                tag: 'New Drop',
                 image: newArrivalsList[0].images?.[0],
                 onClick: () => setSelectedProduct(newArrivalsList[0]),
               }
-              : null;
+            : null;
 
-          const makeProductOrCatTile = (prodIdx, catIdx, fallbackTag) => {
-            const prod = newArrivalsList[prodIdx] || products[prodIdx];
-            if (prod) {
-              return {
-                title: prod.name,
-                tag: prod.category || fallbackTag,
-                image: prod.images?.[0],
-                onClick: () => setSelectedProduct(prod),
-              };
-            }
-            const cat = categories[catIdx];
-            if (cat) {
-              return {
-                title: cat.name,
-                tag: fallbackTag,
-                image: cat.image,
-                onClick: () => setActiveCategory(cat.id),
-              };
-            }
-            return null;
-          };
-
-          const tile2 = makeProductOrCatTile(0, 0, 'Rings');
-          const tile3 = makeProductOrCatTile(1, 1, 'Earrings');
-          const tile4 = makeProductOrCatTile(2, 2, '18K Edit');
-          const tile5 = makeProductOrCatTile(3, 3, 'Necklaces');
-          const tile6 = categories[4]
+          const topRightCard = categories[1]
             ? {
-              title: `${categories[4].name} Edit`,
-              tag: 'Featured Collection',
-              image: categories[4].image,
-              onClick: () => setActiveCategory(categories[4].id),
-            }
-            : makeProductOrCatTile(4, 0, 'Collections');
+                title: categories[1].name,
+                image: categories[1].image,
+                onClick: () => setActiveCategory(categories[1].id),
+              }
+            : newArrivalsList[1]
+            ? {
+                title: newArrivalsList[1].name,
+                image: newArrivalsList[1].images?.[0],
+                onClick: () => setSelectedProduct(newArrivalsList[1]),
+              }
+            : null;
 
-          const renderTileLabel = (title, tag, isLarge = false) => (
-            <div className="absolute inset-x-0 bottom-0 p-2.5 sm:p-4 flex items-end justify-between gap-2 pointer-events-none">
-              <div className="bg-white/92 backdrop-blur-xs px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-lg sm:rounded-xl shadow-sm border border-[#E6E1DA]/80 max-w-[85%]">
-                {tag && (
-                  <span className="text-[8px] sm:text-[9px] uppercase tracking-[0.18em] font-semibold text-[#78182E] block leading-none mb-0.5">
-                    {tag}
-                  </span>
-                )}
-                <span
-                  className={`font-serif text-[#1D1B1A] block truncate leading-tight ${isLarge ? 'text-sm sm:text-xl' : 'text-xs sm:text-sm'
-                    }`}
-                >
-                  {title}
-                </span>
-              </div>
-            </div>
-          );
+          const bottomRightCard = categories[4]
+            ? {
+                title: categories[4].name,
+                image: categories[4].image,
+                onClick: () => setActiveCategory(categories[4].id),
+              }
+            : newArrivalsList[2]
+            ? {
+                title: newArrivalsList[2].name,
+                image: newArrivalsList[2].images?.[0],
+                onClick: () => setSelectedProduct(newArrivalsList[2]),
+              }
+            : null;
 
           return (
-            <div className="grid grid-cols-2 sm:grid-cols-4 auto-rows-[135px] sm:auto-rows-[165px] md:auto-rows-[185px] gap-2.5 sm:gap-3.5">
-              {/* Card 1: Big (2 cols x 2 rows) */}
-              {tile1 && (
+            <div className="grid grid-cols-1 md:grid-cols-2 md:grid-rows-2 gap-3 sm:gap-4 md:h-[430px] lg:h-[470px]">
+              {/* Left Tall Card (Spans 2 rows on desktop) */}
+              {leftCard && (
                 <div
-                  onClick={tile1.onClick}
-                  className="col-span-2 row-span-2 relative rounded-xl sm:rounded-2xl overflow-hidden cursor-pointer border border-[#E6E1DA] bg-[#FAF9F7] group"
+                  onClick={leftCard.onClick}
+                  className="md:row-span-2 relative h-[250px] sm:h-[320px] md:h-full rounded-xl overflow-hidden cursor-pointer group bg-[#FAF9F7]"
                 >
                   <img
-                    src={tile1.image}
-                    alt={tile1.title}
+                    src={leftCard.image}
+                    alt={leftCard.title}
                     className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
                   />
-                  {renderTileLabel(tile1.title, tile1.tag, true)}
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent flex items-end justify-center pb-6 sm:pb-10 px-4">
+                    <h3 className="font-serif text-2xl sm:text-4xl font-normal text-white text-center tracking-tight drop-shadow-md">
+                      {leftCard.title}
+                    </h3>
+                  </div>
                 </div>
               )}
 
-              {/* Card 2: Small Half Tile (1 col x 1 row) */}
-              {tile2 && (
+              {/* Top-Right Horizontal Card */}
+              {topRightCard && (
                 <div
-                  onClick={tile2.onClick}
-                  className="col-span-1 row-span-1 relative rounded-xl sm:rounded-2xl overflow-hidden cursor-pointer border border-[#E6E1DA] bg-[#FAF9F7] group"
+                  onClick={topRightCard.onClick}
+                  className="relative h-[170px] sm:h-[200px] md:h-full rounded-xl overflow-hidden cursor-pointer group bg-[#FAF9F7]"
                 >
                   <img
-                    src={tile2.image}
-                    alt={tile2.title}
+                    src={topRightCard.image}
+                    alt={topRightCard.title}
                     className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
                   />
-                  {renderTileLabel(tile2.title, tile2.tag)}
+                  <div className="absolute inset-0 bg-gradient-to-l from-black/55 via-black/15 to-transparent flex items-center justify-end pr-5 sm:pr-8 pl-4">
+                    <h3 className="font-serif text-xl sm:text-3xl font-normal text-white text-right tracking-tight drop-shadow-md">
+                      {topRightCard.title}
+                    </h3>
+                  </div>
                 </div>
               )}
 
-              {/* Card 3: Small Half Tile (1 col x 1 row) */}
-              {tile3 && (
+              {/* Bottom-Right Horizontal Card */}
+              {bottomRightCard && (
                 <div
-                  onClick={tile3.onClick}
-                  className="col-span-1 row-span-1 relative rounded-xl sm:rounded-2xl overflow-hidden cursor-pointer border border-[#E6E1DA] bg-[#FAF9F7] group"
+                  onClick={bottomRightCard.onClick}
+                  className="relative h-[170px] sm:h-[200px] md:h-full rounded-xl overflow-hidden cursor-pointer group bg-[#FAF9F7]"
                 >
                   <img
-                    src={tile3.image}
-                    alt={tile3.title}
+                    src={bottomRightCard.image}
+                    alt={bottomRightCard.title}
                     className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
                   />
-                  {renderTileLabel(tile3.title, tile3.tag)}
-                </div>
-              )}
-
-              {/* Card 4: Medium Wide (2 cols x 1 row) */}
-              {tile4 && (
-                <div
-                  onClick={tile4.onClick}
-                  className="col-span-2 row-span-1 relative rounded-xl sm:rounded-2xl overflow-hidden cursor-pointer border border-[#E6E1DA] bg-[#FAF9F7] group"
-                >
-                  <img
-                    src={tile4.image}
-                    alt={tile4.title}
-                    className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
-                  />
-                  {renderTileLabel(tile4.title, tile4.tag)}
-                </div>
-              )}
-
-              {/* Card 5: Bottom-Left Small (1 col x 1 row) */}
-              {tile5 && (
-                <div
-                  onClick={tile5.onClick}
-                  className="col-span-1 row-span-1 relative rounded-xl sm:rounded-2xl overflow-hidden cursor-pointer border border-[#E6E1DA] bg-[#FAF9F7] group"
-                >
-                  <img
-                    src={tile5.image}
-                    alt={tile5.title}
-                    className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
-                  />
-                  {renderTileLabel(tile5.title, tile5.tag)}
-                </div>
-              )}
-
-              {/* Card 6: Bottom-Right Wide Zigzag (1 col on mobile / 3 cols on desktop) */}
-              {tile6 && (
-                <div
-                  onClick={tile6.onClick}
-                  className="col-span-1 sm:col-span-3 row-span-1 relative rounded-xl sm:rounded-2xl overflow-hidden cursor-pointer border border-[#E6E1DA] bg-[#FAF9F7] group"
-                >
-                  <img
-                    src={tile6.image}
-                    alt={tile6.title}
-                    className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
-                  />
-                  {renderTileLabel(tile6.title, tile6.tag, true)}
+                  <div className="absolute inset-0 bg-gradient-to-l from-black/55 via-black/15 to-transparent flex items-center justify-end pr-5 sm:pr-8 pl-4">
+                    <h3 className="font-serif text-xl sm:text-3xl font-normal text-white text-right tracking-tight drop-shadow-md">
+                      {bottomRightCard.title}
+                    </h3>
+                  </div>
                 </div>
               )}
             </div>
           );
         })()}
 
+        {/* Heading Above New Arrivals Products */}
+        <div className="flex items-end justify-between px-1 pt-4 sm:pt-6">
+          <div>
+            <span className="text-[10px] sm:text-[11px] uppercase tracking-[0.22em] font-medium text-[#78182E] block mb-1">
+              Fresh Drops
+            </span>
+            <h2 className="font-serif text-2xl sm:text-3xl font-normal text-[#1D1B1A] tracking-tight leading-none">
+              {renderEditorialTitle('Latest *Pieces*')}
+            </h2>
+          </div>
+          <button
+            onClick={() => setActiveCategory('rings')}
+            className="text-[10px] sm:text-[11px] font-medium uppercase tracking-[0.18em] text-[#1D1B1A] hover:text-[#78182E] border-b border-[#1D1B1A]/30 hover:border-[#78182E] pb-0.5 flex items-center gap-1 transition"
+          >
+            <span>Shop All</span>
+            <ArrowRight className="w-3 h-3" />
+          </button>
+        </div>
+
         {/* Below New Arrivals: Clean Product Cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-5 pt-1">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-5">
           {newArrivalsList.map((product) => (
             <ProductCard key={product.id} product={product} />
           ))}

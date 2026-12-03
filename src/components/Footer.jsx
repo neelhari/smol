@@ -29,9 +29,9 @@ export default function Footer() {
 
         {/* Thin Horizontal Divider */}
         <div className="border-t border-warm-cream pt-8 sm:pt-10 pb-8 sm:pb-10">
-          <div className="flex flex-col md:flex-row md:items-start justify-between gap-10">
-            {/* Left 3 Columns: SHOP / HELP / FOLLOW */}
-            <div className="grid grid-cols-3 gap-8 sm:gap-16 md:gap-20">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
+            {/* Left 7 Cols: SHOP / COMPANY & HELP / FOLLOW */}
+            <div className="lg:col-span-7 grid grid-cols-2 sm:grid-cols-3 gap-8 sm:gap-10">
               {/* SHOP */}
               <div>
                 <h4 className="text-[10px] font-semibold tracking-[0.22em] text-rustic uppercase mb-3.5">
@@ -40,18 +40,10 @@ export default function Footer() {
                 <ul className="space-y-2 text-xs text-stone-charcoal/85">
                   <li>
                     <button
-                      onClick={() => setActiveCategory('rings')}
-                      className="hover:text-burgundy transition"
-                    >
-                      Rings
-                    </button>
-                  </li>
-                  <li>
-                    <button
                       onClick={() => setActiveCategory('necklaces')}
                       className="hover:text-burgundy transition"
                     >
-                      Necklaces
+                      Chains &amp; Necklaces
                     </button>
                   </li>
                   <li>
@@ -64,27 +56,62 @@ export default function Footer() {
                   </li>
                   <li>
                     <button
+                      onClick={() => setActiveCategory('rings')}
+                      className="hover:text-burgundy transition"
+                    >
+                      Rings
+                    </button>
+                  </li>
+                  <li>
+                    <button
                       onClick={() => setActiveCategory('bracelets')}
                       className="hover:text-burgundy transition"
                     >
-                      Bracelets
+                      Bracelets &amp; Hand Chains
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      onClick={() => setActiveCategory('bangles')}
+                      className="hover:text-burgundy transition"
+                    >
+                      Hand Cuffs &amp; Bangles
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      onClick={() => setActiveCategory('collections')}
+                      className="hover:text-burgundy transition"
+                    >
+                      Anklets &amp; Hair Chains
                     </button>
                   </li>
                 </ul>
               </div>
 
-              {/* HELP */}
+              {/* COMPANY & HELP */}
               <div>
                 <h4 className="text-[10px] font-semibold tracking-[0.22em] text-rustic uppercase mb-3.5">
-                  Help
+                  Company &amp; Help
                 </h4>
                 <ul className="space-y-2 text-xs text-stone-charcoal/85">
                   <li>
                     <button
-                      onClick={() => showToast('Store with love — keep away from harsh perfumes')}
+                      onClick={() => {
+                        setCurrentView('about');
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className="hover:text-burgundy font-medium transition text-left"
+                    >
+                      About Us
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      onClick={() => showToast('Anti-tarnish jewellery — keep away from harsh perfumes')}
                       className="hover:text-burgundy transition text-left"
                     >
-                      Jewellery care
+                      Jewellery Care
                     </button>
                   </li>
                   <li>
@@ -92,15 +119,15 @@ export default function Footer() {
                       onClick={() => showToast('Free shipping above ₹1,000 • 7-day easy returns')}
                       className="hover:text-burgundy transition text-left"
                     >
-                      Shipping &amp; returns
+                      Shipping &amp; Returns
                     </button>
                   </li>
                   <li>
                     <button
-                      onClick={() => showToast('100% BIS Hallmarked & 6-Month Anti-Tarnish Warranty')}
+                      onClick={() => showToast('Anti-tarnish quality finish for everyday wear')}
                       className="hover:text-burgundy transition text-left"
                     >
-                      Warranty
+                      Anti-Tarnish Promise
                     </button>
                   </li>
                 </ul>
@@ -109,9 +136,19 @@ export default function Footer() {
               {/* FOLLOW */}
               <div>
                 <h4 className="text-[10px] font-semibold tracking-[0.22em] text-rustic uppercase mb-3.5">
-                  Follow
+                  Connect
                 </h4>
                 <ul className="space-y-2 text-xs text-stone-charcoal/85">
+                  <li>
+                    <a
+                      href="https://wa.me/919603563863"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="hover:text-burgundy transition"
+                    >
+                      WhatsApp
+                    </a>
+                  </li>
                   <li>
                     <button
                       onClick={() => showToast('Follow us @smoljewellery on Instagram')}
@@ -132,11 +169,36 @@ export default function Footer() {
               </div>
             </div>
 
-            {/* Right Editorial Quote */}
-            <div className="md:text-right">
-              <p className="font-serif italic text-xl sm:text-2xl font-normal text-stone-charcoal leading-snug max-w-xs md:ml-auto">
+            {/* Right 5 Cols: Official Business & Contact Info + Editorial Quote */}
+            <div className="lg:col-span-5 lg:text-right space-y-4">
+              <p className="font-serif italic text-xl sm:text-2xl font-normal text-stone-charcoal leading-snug max-w-sm lg:ml-auto">
                 {storeSettings.footer_quote || 'Minimal pieces, made to be lived in.'}
               </p>
+
+              <div className="text-xs text-stone-charcoal/80 space-y-1.5 pt-1">
+                <p className="font-semibold text-stone-charcoal">
+                  SMOL — Bhargavi Bejagam
+                </p>
+                <p>
+                  Phone / WhatsApp:{' '}
+                  <a href="tel:+919603563863" className="text-burgundy font-medium hover:underline">
+                    +91 96035 63863
+                  </a>
+                </p>
+                <p>
+                  Email:{' '}
+                  <a
+                    href="mailto:bhargavishetty2406@gmail.com"
+                    className="text-burgundy font-medium hover:underline"
+                  >
+                    bhargavishetty2406@gmail.com
+                  </a>
+                </p>
+                <p className="text-[11px] text-rustic leading-relaxed max-w-sm lg:ml-auto">
+                  Shathavahana Nagar, Road No. 4, Plot No. 76, H.No. 3-2-103, LB Nagar, Hyderabad,
+                  Telangana – 500074
+                </p>
+              </div>
             </div>
           </div>
         </div>
