@@ -5,6 +5,12 @@ import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { query, get, run, seedDatabaseIfEmpty, useMySQL } from './database.js';
+import {
+  isShiprocketConfigured,
+  calculatePackedPackage,
+  estimateShippingRate,
+  createShiprocketAdhocOrder,
+} from './shiprocket.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -170,6 +176,10 @@ app.get('/api/products', async (req, res) => {
       reviewsCount: p.reviews_count,
       defaultSize: p.default_size,
       stockQuantity: p.stock_quantity,
+      weightKg: p.weight_kg ?? 0.15,
+      lengthCm: p.length_cm ?? 12,
+      breadthCm: p.breadth_cm ?? 10,
+      heightCm: p.height_cm ?? 5,
       sizes: p.sizes ? JSON.parse(p.sizes) : [],
       images: p.images ? JSON.parse(p.images) : [],
     }));
@@ -196,6 +206,10 @@ app.post('/api/products', async (req, res) => {
       isBestseller,
       isNew,
       stockQuantity,
+      weightKg,
+      lengthCm,
+      breadthCm,
+      heightCm,
     } = req.body;
 
     const id = name.toLowerCase().replace(/[^a-z0-9]/g, '-') + '-' + Math.round(Math.random() * 1000);
@@ -204,8 +218,9 @@ app.post('/api/products', async (req, res) => {
       `INSERT INTO products (
         id, name, subtitle, category, price, original_price, discount_percent,
         rating, reviews_count, is_bestseller, is_new, description, sizes,
-        default_size, purity, images, stock_quantity
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        default_size, purity, images, stock_quantity,
+        weight_kg, length_cm, breadth_cm, height_cm
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         name,
@@ -224,6 +239,10 @@ app.post('/api/products', async (req, res) => {
         purity || '18K Yellow Gold Polish',
         JSON.stringify(images || []),
         parseInt(stockQuantity || 50, 10),
+        parseFloat(weightKg || 0.15),
+        parseFloat(lengthCm || 12),
+        parseFloat(breadthCm || 10),
+        parseFloat(heightCm || 5),
       ]
     );
 
@@ -253,6 +272,10 @@ app.put('/api/products/:id', async (req, res) => {
       isBestseller,
       isNew,
       stockQuantity,
+      weightKg,
+      lengthCm,
+      breadthCm,
+      heightCm,
     } = req.body;
 
     await run(
@@ -270,7 +293,11 @@ app.put('/api/products/:id', async (req, res) => {
            images = COALESCE(?, images),
            is_bestseller = COALESCE(?, is_bestseller),
            is_new = COALESCE(?, is_new),
-           stock_quantity = COALESCE(?, stock_quantity)
+           stock_quantity = COALESCE(?, stock_quantity),
+           weight_kg = COALESCE(?, weight_kg),
+           length_cm = COALESCE(?, length_cm),
+           breadth_cm = COALESCE(?, breadth_cm),
+           height_cm = COALESCE(?, height_cm)
        WHERE id = ?`,
       [
         name,
@@ -287,6 +314,10 @@ app.put('/api/products/:id', async (req, res) => {
         isBestseller !== undefined ? (isBestseller ? 1 : 0) : null,
         isNew !== undefined ? (isNew ? 1 : 0) : null,
         stockQuantity !== undefined ? parseInt(stockQuantity, 10) : null,
+        weightKg !== undefined ? parseFloat(weightKg) : null,
+        lengthCm !== undefined ? parseFloat(lengthCm) : null,
+        breadthCm !== undefined ? parseFloat(breadthCm) : null,
+        heightCm !== undefined ? parseFloat(heightCm) : null,
         id,
       ]
     );
@@ -342,8 +373,104 @@ app.put('/api/categories/:id', async (req, res) => {
 });
 
 // ==========================================
-// 5. ORDERS API
+// 5. SHIPPING ESTIMATE & ORDERS API (Shiprocket for Website Orders Only)
 // ==========================================
+app.post('/api/shipping/estimate', async (req, res) => {
+  try {
+    const { deliveryPincode, items, paymentMethod, orderSource } = req.body;
+    const source = String(orderSource || 'website').toLowerCase();
+    const isWhatsAppOrOffline =
+      source === 'whatsapp' ||
+      source === 'offline' ||
+      String(paymentMethod || '').toUpperCase() === 'WHATSAPP';
+
+    if (isWhatsAppOrOffline) {
+      return res.json({
+        applicable: false,
+        rate: 0,
+        freeShipping: false,
+        message: 'Shiprocket is disabled for WhatsApp and offline orders.',
+      });
+    }
+
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ error: 'Cart items are required for shipping estimate' });
+    }
+
+    let subtotal = 0;
+    const packedItems = [];
+    for (const it of items) {
+      const qty = Math.max(1, parseInt(it.quantity || 1, 10));
+      const prodId = it.product?.id || it.id;
+      const dbProd = prodId
+        ? await get(
+            'SELECT id, price, weight_kg, length_cm, breadth_cm, height_cm FROM products WHERE id = ?',
+            [prodId]
+          )
+        : null;
+      const unitPrice = dbProd ? Number(dbProd.price) : Math.max(0, Number(it.price || it.product?.price || 0));
+      subtotal += Math.round(unitPrice) * qty;
+      packedItems.push({
+        quantity: qty,
+        weight_kg: dbProd?.weight_kg ?? 0.15,
+        length_cm: dbProd?.length_cm ?? 12,
+        breadth_cm: dbProd?.breadth_cm ?? 10,
+        height_cm: dbProd?.height_cm ?? 5,
+      });
+    }
+
+    const packageDimensions = calculatePackedPackage(packedItems);
+    const thresholdRow = await get("SELECT value FROM store_settings WHERE `key` = 'free_shipping_threshold'");
+    const freeThreshold = parseFloat(thresholdRow?.value || '1000');
+
+    if (subtotal >= freeThreshold) {
+      return res.json({
+        applicable: true,
+        freeShipping: true,
+        rate: 0,
+        courierName: 'Free Store Shipping',
+        etd: '3-5 Business Days',
+        packageDimensions,
+      });
+    }
+
+    if (!isShiprocketConfigured()) {
+      return res.json({
+        applicable: true,
+        freeShipping: false,
+        rate: 99,
+        courierName: 'Standard Delivery',
+        etd: '3-5 Business Days',
+        packageDimensions,
+      });
+    }
+
+    const estimate = await estimateShippingRate({
+      deliveryPincode,
+      ...packageDimensions,
+      cod: String(paymentMethod || '').toUpperCase() === 'COD',
+    });
+
+    res.json({
+      applicable: true,
+      freeShipping: false,
+      ...estimate,
+      packageDimensions,
+    });
+  } catch (error) {
+    console.warn('Shipping estimate fallback:', error.message);
+    res.status(200).json({
+      applicable: true,
+      freeShipping: false,
+      rate: 99,
+      courierName: 'Standard Delivery',
+      etd: '3-5 Business Days',
+      fallback: true,
+      warning: error.message,
+    });
+  }
+});
+
 app.get('/api/orders', async (req, res) => {
   try {
     const rawOrders = await query('SELECT * FROM orders ORDER BY created_at DESC');
@@ -368,19 +495,36 @@ app.post('/api/orders', async (req, res) => {
       items,
       couponCode,
       paymentMethod,
+      orderSource,
     } = req.body;
 
     if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ error: 'Order must contain at least one item' });
     }
 
-    // Recalculate subtotal from authoritative database prices
+    const normalizedSource =
+      String(orderSource || 'website').toLowerCase() === 'whatsapp' ||
+      String(orderSource || '').toLowerCase() === 'offline' ||
+      String(paymentMethod || '').toUpperCase() === 'WHATSAPP'
+        ? String(orderSource || 'whatsapp').toLowerCase() === 'offline'
+          ? 'offline'
+          : 'whatsapp'
+        : 'website';
+    const isWebsiteOrder = normalizedSource === 'website';
+
+    // Recalculate subtotal from authoritative database prices & load packed dimensions
     let serverSubtotal = 0;
     const verifiedItems = [];
+    const packedItems = [];
     for (const it of items) {
       const qty = Math.max(1, parseInt(it.quantity || 1, 10));
       const prodId = it.product?.id || it.id;
-      const dbProd = prodId ? await get('SELECT id, name, price FROM products WHERE id = ?', [prodId]) : null;
+      const dbProd = prodId
+        ? await get(
+            'SELECT id, name, price, weight_kg, length_cm, breadth_cm, height_cm FROM products WHERE id = ?',
+            [prodId]
+          )
+        : null;
       const unitPrice = dbProd ? Number(dbProd.price) : Math.max(0, Number(it.price || it.product?.price || 0));
       serverSubtotal += Math.round(unitPrice) * qty;
       verifiedItems.push({
@@ -389,6 +533,13 @@ app.post('/api/orders', async (req, res) => {
         price: Math.round(unitPrice),
         size: it.size || null,
         quantity: qty,
+      });
+      packedItems.push({
+        quantity: qty,
+        weight_kg: dbProd?.weight_kg ?? 0.15,
+        length_cm: dbProd?.length_cm ?? 12,
+        breadth_cm: dbProd?.breadth_cm ?? 10,
+        height_cm: dbProd?.height_cm ?? 5,
       });
     }
 
@@ -405,25 +556,78 @@ app.post('/api/orders', async (req, res) => {
       }
     }
 
-    // Shipping threshold from store_settings
-    const thresholdRow = await get("SELECT value FROM store_settings WHERE `key` = 'free_shipping_threshold'");
-    const freeThreshold = parseFloat(thresholdRow?.value || '1000');
-    const serverShipping = serverSubtotal === 0 || serverSubtotal >= freeThreshold ? 0 : 99;
+    // Shipping: ONLY for website orders; WhatsApp / offline orders never use Shiprocket or deduct shipping
+    const packageDimensions = calculatePackedPackage(packedItems);
+    let serverShipping = 0;
+    let estimatedCourierName = null;
+
+    if (isWebsiteOrder) {
+      const thresholdRow = await get("SELECT value FROM store_settings WHERE `key` = 'free_shipping_threshold'");
+      const freeThreshold = parseFloat(thresholdRow?.value || '1000');
+      if (serverSubtotal > 0 && serverSubtotal < freeThreshold) {
+        const pin = String(deliveryAddress?.pincode || '').replace(/\D/g, '');
+        if (pin.length === 6 && isShiprocketConfigured()) {
+          try {
+            const est = await estimateShippingRate({
+              deliveryPincode: pin,
+              ...packageDimensions,
+              cod: String(paymentMethod || '').toUpperCase() === 'COD',
+            });
+            serverShipping = est.rate;
+            estimatedCourierName = est.courierName;
+          } catch (err) {
+            console.warn('Shiprocket rate fallback to 99:', err.message);
+            serverShipping = 99;
+          }
+        } else {
+          serverShipping = 99;
+        }
+      }
+    }
+
     const serverTotal = Math.max(0, serverSubtotal - serverDiscount + serverShipping);
 
     const orderId = 'SMOL-' + Math.floor(1000 + Math.random() * 9000);
     const createdAt = new Date().toISOString().slice(0, 19).replace('T', ' ');
 
+    let shiprocketOrderId = null;
+    let shiprocketShipmentId = null;
+
+    // Create Shiprocket order ONLY for website orders
+    if (isWebsiteOrder && isShiprocketConfigured()) {
+      try {
+        const srResult = await createShiprocketAdhocOrder({
+          orderId,
+          orderDate: createdAt,
+          customerName: customerName || 'Guest Customer',
+          customerEmail: customerEmail || 'customer@smolshop.in',
+          customerPhone: customerPhone || '9603563863',
+          deliveryAddress: deliveryAddress || {},
+          items: verifiedItems,
+          paymentMethod: paymentMethod || 'UPI',
+          subtotal: serverSubtotal,
+          discount: serverDiscount,
+          shipping: serverShipping,
+          packageDimensions,
+        });
+        shiprocketOrderId = srResult.shiprocketOrderId;
+        shiprocketShipmentId = srResult.shiprocketShipmentId;
+      } catch (srErr) {
+        console.error('Shiprocket create order error (order still saved):', srErr.message);
+      }
+    }
+
     await run(
       `INSERT INTO orders (
         id, customer_name, customer_email, customer_phone, delivery_address,
-        items, subtotal, discount, shipping, total, payment_method, status, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Confirmed', ?)`,
+        items, subtotal, discount, shipping, total, payment_method, status,
+        order_source, shiprocket_order_id, shiprocket_shipment_id, shiprocket_courier, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Confirmed', ?, ?, ?, ?, ?)`,
       [
         orderId,
         customerName || 'Guest Customer',
-        customerEmail || 'customer@email.com',
-        customerPhone || '+91 98765 43210',
+        customerEmail || 'customer@smolshop.in',
+        customerPhone || '9603563863',
         JSON.stringify(deliveryAddress || {}),
         JSON.stringify(verifiedItems),
         serverSubtotal,
@@ -431,6 +635,10 @@ app.post('/api/orders', async (req, res) => {
         serverShipping,
         serverTotal,
         paymentMethod || 'UPI',
+        normalizedSource,
+        shiprocketOrderId,
+        shiprocketShipmentId,
+        estimatedCourierName,
         createdAt,
       ]
     );

@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { ArrowRight, CheckCircle2, X } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { ArrowRight, CheckCircle2, X, MessageCircle } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 
 const PAYMENT_OPTIONS = [
@@ -44,6 +44,56 @@ export default function CheckoutView() {
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [isOrderPlaced, setIsOrderPlaced] = useState(false);
   const [confirmedOrder, setConfirmedOrder] = useState(null);
+  const [shippingEstimate, setShippingEstimate] = useState(null);
+  const [isEstimatingShipping, setIsEstimatingShipping] = useState(false);
+
+  // Live Shiprocket rate estimation ONLY for online website orders when 6-digit pincode is entered
+  useEffect(() => {
+    const cleanPin = String(pincode || '').replace(/\D/g, '');
+    if (cleanPin.length !== 6 || cart.length === 0) {
+      setShippingEstimate(null);
+      return;
+    }
+
+    let cancelled = false;
+    setIsEstimatingShipping(true);
+
+    fetch('/api/shipping/estimate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        deliveryPincode: cleanPin,
+        items: cart.map((i) => ({ id: i.product.id, quantity: i.quantity, price: i.product.price })),
+        paymentMethod: selectedPaymentMethod.toUpperCase(),
+        orderSource: 'website',
+      }),
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        if (!cancelled && data && data.applicable) {
+          setShippingEstimate(data);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setShippingEstimate(null);
+      })
+      .finally(() => {
+        if (!cancelled) setIsEstimatingShipping(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [pincode, cart, selectedPaymentMethod]);
+
+  const effectiveShipping =
+    shippingEstimate && shippingEstimate.applicable
+      ? Number(shippingEstimate.rate || 0)
+      : cartCalculations.shipping;
+  const effectiveTotal = Math.max(
+    0,
+    cartCalculations.subtotal - cartCalculations.discount + effectiveShipping
+  );
 
   const handleSelectSavedAddress = (addr) => {
     setSelectedAddressId(addr.id);
@@ -83,12 +133,38 @@ export default function CheckoutView() {
         pincode,
       },
       paymentMethod: selectedPaymentMethod.toUpperCase(),
+      orderSource: 'website',
     });
 
     setIsProcessingPayment(false);
     if (saved) {
       setConfirmedOrder(saved);
       setIsOrderPlaced(true);
+    }
+  };
+
+  const handleWhatsAppOrder = async () => {
+    const itemsText = cart
+      .map((i) => `• ${i.product.name} x${i.quantity} (₹${i.product.price * i.quantity})`)
+      .join('\n');
+    const subtotalOnly = Math.max(0, cartCalculations.subtotal - cartCalculations.discount);
+    const msg = `Hi SMOL, I'd like to place a WhatsApp order (no Shiprocket delivery):\n\n${itemsText}\n\nTotal: ₹${subtotalOnly.toLocaleString('en-IN')}\nName: ${firstName} ${lastName}\nPhone: ${mobile}`;
+    window.open(`https://wa.me/919603563863?text=${encodeURIComponent(msg)}`, '_blank', 'noreferrer');
+
+    if (email.trim() && firstName.trim()) {
+      await placeOrder({
+        customerName: `${firstName} ${lastName}`.trim(),
+        customerEmail: email,
+        customerPhone: mobile || '9603563863',
+        deliveryAddress: {
+          line1: address || 'WhatsApp Order',
+          city: city || 'Hyderabad',
+          state: stateName || 'Telangana',
+          pincode: pincode || '500074',
+        },
+        paymentMethod: 'WHATSAPP',
+        orderSource: 'whatsapp',
+      });
     }
   };
 
@@ -304,7 +380,7 @@ export default function CheckoutView() {
           </div>
 
           {/* Primary Sharp Rectangular CTA (Desktop) */}
-          <div className="hidden md:block pt-2">
+          <div className="hidden md:block pt-2 space-y-3">
             <button
               type="submit"
               disabled={isProcessingPayment}
@@ -314,10 +390,19 @@ export default function CheckoutView() {
                 <span>Securing Payment...</span>
               ) : (
                 <>
-                  <span>Complete Order — ₹{cartCalculations.total.toLocaleString('en-IN')}</span>
+                  <span>Complete Order — ₹{effectiveTotal.toLocaleString('en-IN')}</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </>
               )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleWhatsAppOrder}
+              className="w-full py-3 px-6 border border-stone-charcoal/40 hover:border-burgundy text-stone-charcoal hover:text-burgundy text-[11px] font-semibold uppercase tracking-[0.18em] transition flex items-center justify-center gap-2"
+            >
+              <MessageCircle className="w-3.5 h-3.5" />
+              <span>Order via WhatsApp (Self-Coordinated, No Shiprocket)</span>
             </button>
           </div>
         </div>
@@ -417,9 +502,20 @@ export default function CheckoutView() {
                 </div>
               )}
               <div className="flex justify-between text-rustic">
-                <span>Shipping</span>
+                <div>
+                  <span>Shipping</span>
+                  {isEstimatingShipping && (
+                    <span className="block text-[10px] text-burgundy">Checking Shiprocket rate...</span>
+                  )}
+                  {!isEstimatingShipping && shippingEstimate?.courierName && (
+                    <span className="block text-[10px] text-rustic/80">
+                      {shippingEstimate.courierName}
+                      {shippingEstimate.etd ? ` • Est. ${shippingEstimate.etd}` : ''}
+                    </span>
+                  )}
+                </div>
                 <span className="text-stone-charcoal">
-                  {cartCalculations.shipping === 0 ? 'Free' : `₹${cartCalculations.shipping}`}
+                  {effectiveShipping === 0 ? 'Free' : `₹${effectiveShipping}`}
                 </span>
               </div>
             </div>
@@ -430,7 +526,7 @@ export default function CheckoutView() {
                 Total
               </span>
               <span className="font-serif text-xl sm:text-2xl font-normal text-stone-charcoal">
-                ₹{cartCalculations.total.toLocaleString('en-IN')}
+                ₹{effectiveTotal.toLocaleString('en-IN')}
               </span>
             </div>
           </div>
@@ -447,7 +543,7 @@ export default function CheckoutView() {
               <span>Securing Payment...</span>
             ) : (
               <>
-                <span>Complete Order — ₹{cartCalculations.total.toLocaleString('en-IN')}</span>
+                <span>Complete Order — ₹{effectiveTotal.toLocaleString('en-IN')}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </>
             )}

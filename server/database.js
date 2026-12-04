@@ -70,7 +70,11 @@ export async function initDatabase() {
           default_size VARCHAR(100),
           purity VARCHAR(255),
           images TEXT,
-          stock_quantity INT DEFAULT 50
+          stock_quantity INT DEFAULT 50,
+          weight_kg DOUBLE DEFAULT 0.15,
+          length_cm DOUBLE DEFAULT 12,
+          breadth_cm DOUBLE DEFAULT 10,
+          height_cm DOUBLE DEFAULT 5
         );
       `);
 
@@ -88,6 +92,11 @@ export async function initDatabase() {
           total DOUBLE NOT NULL,
           payment_method VARCHAR(100) NOT NULL,
           status VARCHAR(100) DEFAULT 'Confirmed',
+          order_source VARCHAR(50) DEFAULT 'website',
+          shiprocket_order_id VARCHAR(100),
+          shiprocket_shipment_id VARCHAR(100),
+          shiprocket_awb VARCHAR(100),
+          shiprocket_courier VARCHAR(191),
           created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         );
       `);
@@ -110,6 +119,28 @@ export async function initDatabase() {
           created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         );
       `);
+
+      // Safe migrations for existing MySQL tables
+      const mysqlMigrations = [
+        "ALTER TABLE products ADD COLUMN weight_kg DOUBLE DEFAULT 0.15",
+        "ALTER TABLE products ADD COLUMN length_cm DOUBLE DEFAULT 12",
+        "ALTER TABLE products ADD COLUMN breadth_cm DOUBLE DEFAULT 10",
+        "ALTER TABLE products ADD COLUMN height_cm DOUBLE DEFAULT 5",
+        "ALTER TABLE orders ADD COLUMN order_source VARCHAR(50) DEFAULT 'website'",
+        "ALTER TABLE orders ADD COLUMN shiprocket_order_id VARCHAR(100)",
+        "ALTER TABLE orders ADD COLUMN shiprocket_shipment_id VARCHAR(100)",
+        "ALTER TABLE orders ADD COLUMN shiprocket_awb VARCHAR(100)",
+        "ALTER TABLE orders ADD COLUMN shiprocket_courier VARCHAR(191)",
+      ];
+      for (const sql of mysqlMigrations) {
+        try {
+          await mysqlPool.query(sql);
+        } catch (err) {
+          if (err.code !== 'ER_DUP_FIELDNAME') {
+            console.warn('MySQL migration note:', err.message);
+          }
+        }
+      }
 
       console.log(`Connected to Hostinger MySQL database: ${process.env.DB_NAME}`);
     }
@@ -160,7 +191,11 @@ export async function initDatabase() {
           default_size TEXT,
           purity TEXT,
           images TEXT,
-          stock_quantity INTEGER DEFAULT 50
+          stock_quantity INTEGER DEFAULT 50,
+          weight_kg REAL DEFAULT 0.15,
+          length_cm REAL DEFAULT 12,
+          breadth_cm REAL DEFAULT 10,
+          height_cm REAL DEFAULT 5
         );
 
         CREATE TABLE IF NOT EXISTS orders (
@@ -176,6 +211,11 @@ export async function initDatabase() {
           total REAL NOT NULL,
           payment_method TEXT NOT NULL,
           status TEXT DEFAULT 'Confirmed',
+          order_source TEXT DEFAULT 'website',
+          shiprocket_order_id TEXT,
+          shiprocket_shipment_id TEXT,
+          shiprocket_awb TEXT,
+          shiprocket_courier TEXT,
           created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         );
 
@@ -194,6 +234,26 @@ export async function initDatabase() {
           created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         );
       `);
+
+      // Safe migrations for existing SQLite tables
+      const sqliteMigrations = [
+        "ALTER TABLE products ADD COLUMN weight_kg REAL DEFAULT 0.15",
+        "ALTER TABLE products ADD COLUMN length_cm REAL DEFAULT 12",
+        "ALTER TABLE products ADD COLUMN breadth_cm REAL DEFAULT 10",
+        "ALTER TABLE products ADD COLUMN height_cm REAL DEFAULT 5",
+        "ALTER TABLE orders ADD COLUMN order_source TEXT DEFAULT 'website'",
+        "ALTER TABLE orders ADD COLUMN shiprocket_order_id TEXT",
+        "ALTER TABLE orders ADD COLUMN shiprocket_shipment_id TEXT",
+        "ALTER TABLE orders ADD COLUMN shiprocket_awb TEXT",
+        "ALTER TABLE orders ADD COLUMN shiprocket_courier TEXT",
+      ];
+      for (const sql of sqliteMigrations) {
+        try {
+          sqliteDb.exec(sql);
+        } catch {
+          // Column already exists
+        }
+      }
 
       console.log('Connected to local SQLite database: smol_database.db');
     }

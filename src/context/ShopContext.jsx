@@ -177,7 +177,14 @@ export function ShopProvider({ children }) {
   }, [cart, appliedCoupon, storeSettings]);
 
   // Place order directly into DB
-  const placeOrder = async ({ customerName, customerEmail, customerPhone, deliveryAddress, paymentMethod }) => {
+  const placeOrder = async ({
+    customerName,
+    customerEmail,
+    customerPhone,
+    deliveryAddress,
+    paymentMethod,
+    orderSource,
+  }) => {
     const activeCouponCode =
       appliedCoupon && cartCalculations.discount > 0 ? appliedCoupon.code : null;
 
@@ -195,6 +202,7 @@ export function ShopProvider({ children }) {
       })),
       couponCode: activeCouponCode,
       paymentMethod: paymentMethod || 'UPI',
+      orderSource: orderSource || 'website',
     };
 
     try {

@@ -30,3 +30,5 @@ smol_database.db-wal
 smol-hostinger.zip
 
 .hostinger
+.env
+.env.*

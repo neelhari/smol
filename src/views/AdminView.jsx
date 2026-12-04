@@ -93,6 +93,10 @@ export default function AdminView() {
     isBestseller: true,
     isNew: true,
     stockQuantity: 40,
+    weightKg: 0.15,
+    lengthCm: 12,
+    breadthCm: 10,
+    heightCm: 5,
   });
 
   const safeFetch = async (url, fallback) => {
@@ -258,6 +262,10 @@ export default function AdminView() {
           price,
           originalPrice: orig,
           discountPercent,
+          weightKg: parseFloat(product.weightKg ?? product.weight_kg ?? 0.15),
+          lengthCm: parseFloat(product.lengthCm ?? product.length_cm ?? 12),
+          breadthCm: parseFloat(product.breadthCm ?? product.breadth_cm ?? 10),
+          heightCm: parseFloat(product.heightCm ?? product.height_cm ?? 5),
         }),
       });
       if (!res.ok) throw new Error('Save failed');
@@ -1255,9 +1263,30 @@ export default function AdminView() {
                   >
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-warm-cream/60 gap-2">
                       <div>
-                        <span className="font-serif text-lg text-stone-charcoal">Order #{order.id}</span>
-                        <span className="text-xs text-rustic block">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-serif text-lg text-stone-charcoal">Order #{order.id}</span>
+                          <span
+                            className={`text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full ${
+                              order.order_source === 'whatsapp' || order.order_source === 'offline'
+                                ? 'bg-stone-charcoal/10 text-stone-charcoal'
+                                : 'bg-burgundy/10 text-burgundy'
+                            }`}
+                          >
+                            {order.order_source === 'whatsapp'
+                              ? 'WhatsApp Order (No Shiprocket)'
+                              : order.order_source === 'offline'
+                              ? 'Offline Order (No Shiprocket)'
+                              : 'Website Order • Shiprocket'}
+                          </span>
+                        </div>
+                        <span className="text-xs text-rustic block mt-0.5">
                           Placed on {order.created_at?.slice(0, 16)} • Payment: {order.payment_method}
+                          {order.shiprocket_order_id && (
+                            <> • Shiprocket Order #{order.shiprocket_order_id}</>
+                          )}
+                          {order.shiprocket_shipment_id && (
+                            <> • Shipment #{order.shiprocket_shipment_id}</>
+                          )}
                         </span>
                       </div>
 
@@ -1787,6 +1816,86 @@ export default function AdminView() {
                 />
               </div>
 
+              {/* Packed Dimensions & Weight for Shiprocket */}
+              <div className="p-3 rounded-2xl bg-butter/40 border border-warm-cream space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-burgundy text-[11px] uppercase tracking-wider">
+                    Packed Dimensions &amp; Weight (Shiprocket)
+                  </span>
+                  <span className="text-[10px] text-rustic">After packing</span>
+                </div>
+                <div className="grid grid-cols-4 gap-2">
+                  <div>
+                    <label className="font-semibold text-stone-charcoal block mb-1">Weight (kg)</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0.05"
+                      value={editingProduct.weightKg ?? editingProduct.weight_kg ?? 0.15}
+                      onChange={(e) =>
+                        setEditingProduct({
+                          ...editingProduct,
+                          weightKg: e.target.value,
+                          weight_kg: e.target.value,
+                        })
+                      }
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold text-stone-charcoal block mb-1">Length (cm)</label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="1"
+                      value={editingProduct.lengthCm ?? editingProduct.length_cm ?? 12}
+                      onChange={(e) =>
+                        setEditingProduct({
+                          ...editingProduct,
+                          lengthCm: e.target.value,
+                          length_cm: e.target.value,
+                        })
+                      }
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold text-stone-charcoal block mb-1">Breadth (cm)</label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="1"
+                      value={editingProduct.breadthCm ?? editingProduct.breadth_cm ?? 10}
+                      onChange={(e) =>
+                        setEditingProduct({
+                          ...editingProduct,
+                          breadthCm: e.target.value,
+                          breadth_cm: e.target.value,
+                        })
+                      }
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold text-stone-charcoal block mb-1">Height (cm)</label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="1"
+                      value={editingProduct.heightCm ?? editingProduct.height_cm ?? 5}
+                      onChange={(e) =>
+                        setEditingProduct({
+                          ...editingProduct,
+                          heightCm: e.target.value,
+                          height_cm: e.target.value,
+                        })
+                      }
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+              </div>
+
               <div>
                 <label className="font-bold text-stone-charcoal block mb-1">Description</label>
                 <textarea
@@ -1959,6 +2068,68 @@ export default function AdminView() {
                   onChange={(e) => setNewProductForm({ ...newProductForm, sizes: e.target.value })}
                   className={inputClass}
                 />
+              </div>
+
+              {/* Packed Dimensions & Weight for Shiprocket */}
+              <div className="p-3 rounded-2xl bg-butter/40 border border-warm-cream space-y-2">
+                <div>
+                  <span className="font-bold text-burgundy text-[11px] uppercase tracking-wider block">
+                    Packed Dimensions &amp; Estimated Weight (Shiprocket)
+                  </span>
+                  <span className="text-[10px] text-rustic block">
+                    Estimate packed box size &amp; weight before creating product for live Shiprocket rates.
+                  </span>
+                </div>
+                <div className="grid grid-cols-4 gap-2">
+                  <div>
+                    <label className="font-semibold text-stone-charcoal block mb-1">Weight (kg)</label>
+                    <input
+                      type="number"
+                      required
+                      step="0.01"
+                      min="0.05"
+                      value={newProductForm.weightKg}
+                      onChange={(e) => setNewProductForm({ ...newProductForm, weightKg: e.target.value })}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold text-stone-charcoal block mb-1">Length (cm)</label>
+                    <input
+                      type="number"
+                      required
+                      step="0.5"
+                      min="1"
+                      value={newProductForm.lengthCm}
+                      onChange={(e) => setNewProductForm({ ...newProductForm, lengthCm: e.target.value })}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold text-stone-charcoal block mb-1">Breadth (cm)</label>
+                    <input
+                      type="number"
+                      required
+                      step="0.5"
+                      min="1"
+                      value={newProductForm.breadthCm}
+                      onChange={(e) => setNewProductForm({ ...newProductForm, breadthCm: e.target.value })}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold text-stone-charcoal block mb-1">Height (cm)</label>
+                    <input
+                      type="number"
+                      required
+                      step="0.5"
+                      min="1"
+                      value={newProductForm.heightCm}
+                      onChange={(e) => setNewProductForm({ ...newProductForm, heightCm: e.target.value })}
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
               </div>
 
               <div>
