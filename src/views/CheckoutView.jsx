@@ -40,6 +40,15 @@ export default function CheckoutView() {
   const [stateName, setStateName] = useState(initialAddr.state || '');
   const [pincode, setPincode] = useState(initialAddr.pincode || '');
 
+  useEffect(() => {
+    if (!user) return;
+    const [uFirst, ...uRest] = (user.name || '').split(' ');
+    setEmail((prev) => prev || user.email || '');
+    setMobile((prev) => prev || user.phone || '');
+    setFirstName((prev) => prev || uFirst || '');
+    setLastName((prev) => prev || uRest.join(' ') || '');
+  }, [user]);
+
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState('upi');
   const [promoInput, setPromoInput] = useState('');
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
@@ -288,7 +297,7 @@ export default function CheckoutView() {
             Order Confirmed #{confirmedOrder?.id || 'SMOL-8842'}
           </span>
           <h2 className="font-serif text-3xl sm:text-4xl font-normal text-stone-charcoal mt-1">
-            Thank you, <span className="italic">{firstName || 'Sri Latha'}</span>
+            Thank you, <span className="italic">{firstName || 'Valued Guest'}</span>
           </h2>
           <p className="text-xs sm:text-sm text-rustic mt-2 max-w-sm mx-auto">
             Your jewellery order has been placed successfully and is being handcrafted with love.

@@ -134,6 +134,30 @@ export async function initDatabase() {
         );
       `);
 
+      await mysqlPool.query(`
+        CREATE TABLE IF NOT EXISTS users (
+          id VARCHAR(191) PRIMARY KEY,
+          name VARCHAR(255),
+          email VARCHAR(255) NOT NULL UNIQUE,
+          phone VARCHAR(100),
+          password_hash VARCHAR(255) NOT NULL,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+      `);
+
+      await mysqlPool.query(`
+        CREATE TABLE IF NOT EXISTS password_resets (
+          id VARCHAR(191) PRIMARY KEY,
+          user_id VARCHAR(191) NOT NULL,
+          email VARCHAR(255) NOT NULL,
+          code_hash VARCHAR(255) NOT NULL,
+          expires_at VARCHAR(64) NOT NULL,
+          used TINYINT DEFAULT 0,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+      `);
+
       // Safe migrations for existing MySQL tables
       const mysqlMigrations = [
         "ALTER TABLE products ADD COLUMN weight_kg DOUBLE DEFAULT 0.15",
@@ -261,6 +285,26 @@ export async function initDatabase() {
           filename TEXT NOT NULL,
           mimetype TEXT NOT NULL,
           data BLOB NOT NULL,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE TABLE IF NOT EXISTS users (
+          id TEXT PRIMARY KEY,
+          name TEXT,
+          email TEXT NOT NULL UNIQUE,
+          phone TEXT,
+          password_hash TEXT NOT NULL,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE TABLE IF NOT EXISTS password_resets (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          email TEXT NOT NULL,
+          code_hash TEXT NOT NULL,
+          expires_at TEXT NOT NULL,
+          used INTEGER DEFAULT 0,
           created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         );
       `);

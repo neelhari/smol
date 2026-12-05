@@ -4,7 +4,6 @@ import {
   CATEGORIES,
   INITIAL_BANNERS,
   INITIAL_SETTINGS,
-  MOCK_USER,
   INITIAL_CART_ITEMS,
 } from '../data/mockData';
 
@@ -37,8 +36,26 @@ export function ShopProvider({ children }) {
   const [wishlist, setWishlist] = useState(['classic-solitaire-ring', 'floral-drop-earrings']);
   const [cart, setCart] = useState(INITIAL_CART_ITEMS);
   const [appliedCoupon, setAppliedCoupon] = useState(null);
-  const [selectedAddressId, setSelectedAddressId] = useState('addr-1');
-  const [userAddresses, setUserAddresses] = useState(MOCK_USER.addresses);
+  const [selectedAddressId, setSelectedAddressId] = useState('');
+  const [userAddresses, setUserAddresses] = useState([]);
+
+  // Customer Authentication State
+  const [authToken, setAuthToken] = useState(() => {
+    try {
+      return localStorage.getItem('smol_auth_token') || '';
+    } catch {
+      return '';
+    }
+  });
+  const [user, setUser] = useState(null);
+  const [userOrders, setUserOrders] = useState([]);
+  const [authLoading, setAuthLoading] = useState(() => {
+    try {
+      return Boolean(localStorage.getItem('smol_auth_token'));
+    } catch {
+      return false;
+    }
+  });
 
   const showToast = (msg) => {
     setToastMessage(msg);
@@ -90,10 +107,76 @@ export function ShopProvider({ children }) {
       if (Array.isArray(cpnsRes)) {
         setCoupons(cpnsRes);
       }
+
+      if (authToken) {
+        try {
+          const ordRes = await fetch('/api/auth/orders', {
+            cache: 'no-store',
+            headers: { Authorization: `Bearer ${authToken}` },
+          });
+          if (ordRes.ok) {
+            const myOrds = await ordRes.json();
+            if (Array.isArray(myOrds)) setUserOrders(myOrds);
+          }
+        } catch {
+          // Ignore auth orders sync error
+        }
+      }
     } catch (err) {
       console.warn('API sync silent fallback to built-in catalogue:', err);
     }
   };
+
+  const fetchAuthenticatedProfile = async (token) => {
+    if (!token) {
+      setUser(null);
+      setUserOrders([]);
+      setAuthLoading(false);
+      return;
+    }
+    setAuthLoading(true);
+    try {
+      const [meRes, ordRes] = await Promise.all([
+        fetch('/api/auth/me', {
+          cache: 'no-store',
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+        fetch('/api/auth/orders', {
+          cache: 'no-store',
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+      ]);
+
+      if (meRes.status === 401) {
+        try {
+          localStorage.removeItem('smol_auth_token');
+        } catch {
+          // ignore
+        }
+        setAuthToken('');
+        setUser(null);
+        setUserOrders([]);
+        return;
+      }
+
+      if (meRes.ok) {
+        const meData = await meRes.json();
+        setUser(meData.user || null);
+      }
+      if (ordRes.ok) {
+        const myOrders = await ordRes.json();
+        if (Array.isArray(myOrders)) setUserOrders(myOrders);
+      }
+    } catch {
+      // keep existing state on transient offline failure
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchAuthenticatedProfile(authToken);
+  }, [authToken]);
 
   useEffect(() => {
     loadDatabaseData();
@@ -201,10 +284,10 @@ export function ShopProvider({ children }) {
       appliedCoupon && cartCalculations.discount > 0 ? appliedCoupon.code : null;
 
     const orderPayload = {
-      customerName: customerName || MOCK_USER.name,
-      customerEmail: customerEmail || MOCK_USER.email,
-      customerPhone: customerPhone || MOCK_USER.phone,
-      deliveryAddress: deliveryAddress || userAddresses[0],
+      customerName: customerName || user?.name || 'Guest',
+      customerEmail: customerEmail || user?.email || '',
+      customerPhone: customerPhone || user?.phone || '',
+      deliveryAddress: deliveryAddress || userAddresses[0] || {},
       items: cart.map((i) => ({
         id: i.product.id,
         name: i.product.name,
@@ -328,6 +411,130 @@ export function ShopProvider({ children }) {
     await loadDatabaseData();
   };
 
+  // Auth Actions
+  const saveAuthSession = async (token, nextUser) => {
+    try {
+      localStorage.setItem('smol_auth_token', token);
+    } catch {
+      // ignore storage errors
+    }
+    setAuthToken(token);
+    setUser(nextUser);
+    try {
+      const ordRes = await fetch('/api/auth/orders', {
+        cache: 'no-store',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (ordRes.ok) {
+        const myOrders = await ordRes.json();
+        if (Array.isArray(myOrders)) setUserOrders(myOrders);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const registerUser = async ({ email, password, phone, name }) => {
+    try {
+      const res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password, phone, name }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        return { ok: false, error: data.error || 'Could not create account' };
+      }
+      await saveAuthSession(data.token, data.user);
+      showToast(`Welcome to SMOL, ${data.user.name || data.user.email}!`);
+      return { ok: true, user: data.user };
+    } catch {
+      return { ok: false, error: 'Unable to connect to server' };
+    }
+  };
+
+  const loginUser = async ({ email, password }) => {
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        return { ok: false, error: data.error || 'Invalid email or password' };
+      }
+      await saveAuthSession(data.token, data.user);
+      showToast(`Welcome back, ${data.user.name || data.user.email}`);
+      return { ok: true, user: data.user };
+    } catch {
+      return { ok: false, error: 'Unable to connect to server' };
+    }
+  };
+
+  const logoutUser = () => {
+    try {
+      localStorage.removeItem('smol_auth_token');
+    } catch {
+      // ignore
+    }
+    setAuthToken('');
+    setUser(null);
+    setUserOrders([]);
+    showToast('Signed out of your account');
+  };
+
+  const requestPasswordReset = async (email) => {
+    try {
+      const res = await fetch('/api/auth/forgot-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+      const data = await res.json();
+      return { ok: res.ok, status: res.status, data };
+    } catch {
+      return { ok: false, status: 0, data: { error: 'Unable to connect to server' } };
+    }
+  };
+
+  const confirmPasswordReset = async ({ email, code, newPassword }) => {
+    try {
+      const res = await fetch('/api/auth/reset-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, code, newPassword }),
+      });
+      const data = await res.json();
+      return { ok: res.ok, status: res.status, data };
+    } catch {
+      return { ok: false, status: 0, data: { error: 'Unable to connect to server' } };
+    }
+  };
+
+  const updateUserProfile = async ({ name, phone }) => {
+    if (!authToken) return { ok: false, error: 'Not authenticated' };
+    try {
+      const res = await fetch('/api/auth/profile', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({ name, phone }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        return { ok: false, error: data.error || 'Failed to update profile' };
+      }
+      setUser(data.user);
+      showToast('Profile updated successfully');
+      return { ok: true, user: data.user };
+    } catch {
+      return { ok: false, error: 'Unable to connect to server' };
+    }
+  };
+
   return (
     <ShopContext.Provider
       value={{
@@ -369,7 +576,16 @@ export function ShopProvider({ children }) {
         setSearchQuery,
         toastMessage,
         showToast,
-        user: MOCK_USER,
+        user,
+        authToken,
+        authLoading,
+        userOrders,
+        registerUser,
+        loginUser,
+        logoutUser,
+        requestPasswordReset,
+        confirmPasswordReset,
+        updateUserProfile,
         showSplash,
         setShowSplash,
         triggerSplash,

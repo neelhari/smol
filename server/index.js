@@ -1,10 +1,24 @@
 import express from 'express';
 import cors from 'cors';
 import multer from 'multer';
+import crypto from 'crypto';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { query, get, run, seedDatabaseIfEmpty, useMySQL } from './database.js';
+import {
+  normalizeEmail,
+  isValidEmail,
+  normalizePhone,
+  hashPassword,
+  verifyPassword,
+  signSessionToken,
+  verifySessionToken,
+  hashResetCode,
+  verifyResetCode,
+  sanitizeUser,
+} from './auth.js';
+import { isSmtpConfigured, sendPasswordResetEmail } from './mailer.js';
 import {
   isShiprocketConfigured,
   calculatePackedPackage,
@@ -1270,6 +1284,279 @@ app.get('/api/stats', async (req, res) => {
       lowStockCount: Number(lowStockRow?.count || 0),
     });
   } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ==========================================
+// 9. CUSTOMER AUTHENTICATION & FORGOT PASSWORD API
+// ==========================================
+async function getAuthenticatedUser(req) {
+  const authHeader = req.headers.authorization || '';
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  if (!token) return null;
+  const payload = verifySessionToken(token);
+  if (!payload?.sub) return null;
+  const row = await get('SELECT * FROM users WHERE id = ?', [payload.sub]);
+  return row || null;
+}
+
+app.post('/api/auth/register', async (req, res) => {
+  try {
+    const { email, password, phone, name } = req.body || {};
+    const cleanEmail = normalizeEmail(email);
+
+    if (!cleanEmail || !isValidEmail(cleanEmail)) {
+      return res.status(400).json({ error: 'A valid email address is required to create an account' });
+    }
+    if (typeof password !== 'string' || password.length < 6) {
+      return res.status(400).json({ error: 'Password must be at least 6 characters long' });
+    }
+
+    const phoneCheck = normalizePhone(phone);
+    if (!phoneCheck.valid) {
+      return res.status(400).json({ error: phoneCheck.error });
+    }
+
+    const existing = await get('SELECT id FROM users WHERE LOWER(email) = ?', [cleanEmail]);
+    if (existing) {
+      return res.status(409).json({ error: 'An account with this email address already exists' });
+    }
+
+    const cleanName = String(name || '').trim() || cleanEmail.split('@')[0];
+    const userId = `usr-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+    const passwordHash = hashPassword(password);
+    const nowSql = new Date().toISOString().slice(0, 19).replace('T', ' ');
+
+    await run(
+      `INSERT INTO users (id, name, email, phone, password_hash, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [userId, cleanName, cleanEmail, phoneCheck.value, passwordHash, nowSql, nowSql]
+    );
+
+    const created = await get('SELECT * FROM users WHERE id = ?', [userId]);
+    const token = signSessionToken(created);
+    res.status(201).json({ token, user: sanitizeUser(created) });
+  } catch (error) {
+    console.error('Register error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post('/api/auth/login', async (req, res) => {
+  try {
+    const { email, password } = req.body || {};
+    const cleanEmail = normalizeEmail(email);
+
+    if (!cleanEmail || !isValidEmail(cleanEmail) || typeof password !== 'string' || !password) {
+      return res.status(400).json({ error: 'Valid email address and password are required' });
+    }
+
+    const user = await get('SELECT * FROM users WHERE LOWER(email) = ?', [cleanEmail]);
+    if (!user || !verifyPassword(password, user.password_hash)) {
+      return res.status(401).json({ error: 'Invalid email or password' });
+    }
+
+    const token = signSessionToken(user);
+    res.json({ token, user: sanitizeUser(user) });
+  } catch (error) {
+    console.error('Login error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.get('/api/auth/me', async (req, res) => {
+  try {
+    const user = await getAuthenticatedUser(req);
+    if (!user) {
+      return res.status(401).json({ error: 'Not authenticated' });
+    }
+    res.json({ user: sanitizeUser(user) });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.put('/api/auth/profile', async (req, res) => {
+  try {
+    const user = await getAuthenticatedUser(req);
+    if (!user) {
+      return res.status(401).json({ error: 'Not authenticated' });
+    }
+
+    const { name, phone } = req.body || {};
+    let nextPhone = user.phone;
+    if (phone !== undefined) {
+      const phoneCheck = normalizePhone(phone);
+      if (!phoneCheck.valid) {
+        return res.status(400).json({ error: phoneCheck.error });
+      }
+      nextPhone = phoneCheck.value;
+    }
+
+    const nextName =
+      name !== undefined
+        ? String(name || '').trim() || normalizeEmail(user.email).split('@')[0]
+        : user.name;
+    const nowSql = new Date().toISOString().slice(0, 19).replace('T', ' ');
+
+    await run('UPDATE users SET name = ?, phone = ?, updated_at = ? WHERE id = ?', [
+      nextName,
+      nextPhone,
+      nowSql,
+      user.id,
+    ]);
+
+    const updated = await get('SELECT * FROM users WHERE id = ?', [user.id]);
+    res.json({ user: sanitizeUser(updated) });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.get('/api/auth/orders', async (req, res) => {
+  try {
+    const user = await getAuthenticatedUser(req);
+    if (!user) {
+      return res.status(401).json({ error: 'Not authenticated' });
+    }
+
+    const rawOrders = await query(
+      'SELECT * FROM orders WHERE LOWER(customer_email) = ? ORDER BY created_at DESC',
+      [normalizeEmail(user.email)]
+    );
+    const orders = rawOrders.map((o) => {
+      let deliveryAddress = {};
+      let items = [];
+      try {
+        deliveryAddress = JSON.parse(o.delivery_address || '{}');
+      } catch {
+        deliveryAddress = {};
+      }
+      try {
+        items = JSON.parse(o.items || '[]');
+      } catch {
+        items = [];
+      }
+      return { ...o, deliveryAddress, items };
+    });
+    res.json(orders);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post('/api/auth/forgot-password', async (req, res) => {
+  try {
+    const cleanEmail = normalizeEmail(req.body?.email);
+    if (!cleanEmail || !isValidEmail(cleanEmail)) {
+      return res.status(400).json({ error: 'Please enter a valid registered email address' });
+    }
+
+    const user = await get('SELECT id, name, email FROM users WHERE LOWER(email) = ?', [cleanEmail]);
+    if (!user) {
+      return res.status(404).json({
+        error: 'No account found with this email address. Only your registered email can be used for forgot password.',
+      });
+    }
+
+    await run('UPDATE password_resets SET used = 1 WHERE user_id = ? AND used = 0', [user.id]);
+
+    const code = String(crypto.randomInt(100000, 1000000));
+    const codeHash = hashResetCode(code);
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+    const createdAt = new Date().toISOString().slice(0, 19).replace('T', ' ');
+    const resetId = `rst-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+
+    await run(
+      `INSERT INTO password_resets (id, user_id, email, code_hash, expires_at, used, created_at)
+       VALUES (?, ?, ?, ?, ?, 0, ?)`,
+      [resetId, user.id, normalizeEmail(user.email), codeHash, expiresAt, createdAt]
+    );
+
+    if (isSmtpConfigured()) {
+      await sendPasswordResetEmail({ to: user.email, code, name: user.name });
+      return res.json({
+        success: true,
+        delivery: 'email',
+        email: normalizeEmail(user.email),
+        message: 'A 6-digit reset code has been sent to your registered email address.',
+      });
+    }
+
+    if (useMySQL || process.env.NODE_ENV === 'production') {
+      await run('UPDATE password_resets SET used = 1 WHERE id = ?', [resetId]);
+      return res.status(503).json({
+        error:
+          'Password reset email service (SMTP) is not configured on the server yet. Please configure SMTP_HOST, SMTP_USER, and SMTP_PASS.',
+      });
+    }
+
+    console.log(`[SMOL DEV RESET CODE] email=${normalizeEmail(user.email)} code=${code}`);
+    return res.json({
+      success: true,
+      delivery: 'dev-console',
+      email: normalizeEmail(user.email),
+      message: 'SMTP is not configured locally. A 6-digit reset code was logged to the local server console.',
+    });
+  } catch (error) {
+    console.error('Forgot password error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post('/api/auth/reset-password', async (req, res) => {
+  try {
+    const { email, code, newPassword } = req.body || {};
+    const cleanEmail = normalizeEmail(email);
+    const cleanCode = String(code || '').trim();
+
+    if (!cleanEmail || !isValidEmail(cleanEmail)) {
+      return res.status(400).json({ error: 'Please enter the registered email address' });
+    }
+    if (!/^\d{6}$/.test(cleanCode)) {
+      return res.status(400).json({ error: 'Please enter the 6-digit reset code sent to your email' });
+    }
+    if (typeof newPassword !== 'string' || newPassword.length < 6) {
+      return res.status(400).json({ error: 'New password must be at least 6 characters long' });
+    }
+
+    const user = await get('SELECT * FROM users WHERE LOWER(email) = ?', [cleanEmail]);
+    if (!user) {
+      return res.status(404).json({ error: 'No account found with this email address.' });
+    }
+
+    const resetRow = await get(
+      `SELECT * FROM password_resets
+       WHERE user_id = ? AND LOWER(email) = ? AND used = 0
+       ORDER BY created_at DESC
+       LIMIT 1`,
+      [user.id, cleanEmail]
+    );
+
+    if (
+      !resetRow ||
+      new Date(resetRow.expires_at).getTime() <= Date.now() ||
+      !verifyResetCode(cleanCode, resetRow.code_hash)
+    ) {
+      return res.status(400).json({ error: 'Invalid or expired reset code' });
+    }
+
+    const nextHash = hashPassword(newPassword);
+    const nowSql = new Date().toISOString().slice(0, 19).replace('T', ' ');
+    await run('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?', [
+      nextHash,
+      nowSql,
+      user.id,
+    ]);
+    await run('UPDATE password_resets SET used = 1 WHERE id = ?', [resetRow.id]);
+
+    res.json({
+      success: true,
+      message: 'Password reset successful. Please sign in with your new password.',
+    });
+  } catch (error) {
+    console.error('Reset password error:', error);
     res.status(500).json({ error: error.message });
   }
 });
