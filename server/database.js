@@ -158,6 +158,22 @@ export async function initDatabase() {
         );
       `);
 
+      await mysqlPool.query(`
+        CREATE TABLE IF NOT EXISTS reviews (
+          id VARCHAR(191) PRIMARY KEY,
+          user_id VARCHAR(191),
+          customer_name VARCHAR(255) NOT NULL,
+          customer_email VARCHAR(255),
+          location VARCHAR(150),
+          rating INT NOT NULL DEFAULT 5,
+          title VARCHAR(255),
+          comment TEXT NOT NULL,
+          is_verified TINYINT DEFAULT 1,
+          is_approved TINYINT DEFAULT 1,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+      `);
+
       // Safe migrations for existing MySQL tables
       const mysqlMigrations = [
         "ALTER TABLE products ADD COLUMN weight_kg DOUBLE DEFAULT 0.15",
@@ -305,6 +321,20 @@ export async function initDatabase() {
           code_hash TEXT NOT NULL,
           expires_at TEXT NOT NULL,
           used INTEGER DEFAULT 0,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE TABLE IF NOT EXISTS reviews (
+          id TEXT PRIMARY KEY,
+          user_id TEXT,
+          customer_name TEXT NOT NULL,
+          customer_email TEXT,
+          location TEXT,
+          rating INTEGER NOT NULL DEFAULT 5,
+          title TEXT,
+          comment TEXT NOT NULL,
+          is_verified INTEGER DEFAULT 1,
+          is_approved INTEGER DEFAULT 1,
           created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         );
       `);
@@ -683,6 +713,75 @@ export async function seedDatabaseIfEmpty() {
     const existing = await get('SELECT `key` FROM store_settings WHERE `key` = ?', [k]);
     if (!existing) {
       await run('INSERT INTO store_settings (`key`, value) VALUES (?, ?)', [k, v]);
+    }
+  }
+
+  // Seed initial curated customer reviews when reviews table is empty
+  const reviewCountRow = await get('SELECT COUNT(*) as count FROM reviews');
+  if (Number(reviewCountRow?.count || 0) === 0) {
+    const seedReviews = [
+      [
+        'rev-seed-1',
+        'Aarohi Reddy',
+        'Hyderabad',
+        5,
+        'Still shines like day one',
+        'Have been wearing my solitaire ring and hoop earrings through busy workdays and humid weather — zero tarnish, super lightweight, and the finish looks genuinely expensive.',
+        '2026-11-28 10:15:00',
+      ],
+      [
+        'rev-seed-2',
+        'Meera Nair',
+        'Bengaluru',
+        5,
+        'Truly waterproof & everyday ready',
+        'I barely take off my necklace even after gym and morning showers. The 316L stainless steel stays bright gold without irritating sensitive skin.',
+        '2026-11-26 14:30:00',
+      ],
+      [
+        'rev-seed-3',
+        'Kavya Sharma',
+        'Mumbai',
+        5,
+        'Thoughtful unboxing & delicate finish',
+        'Ordered the floral drop earrings for my sister and ended up keeping a pair for myself. The packaging felt like a quiet luxury gift box.',
+        '2026-11-24 18:45:00',
+      ],
+      [
+        'rev-seed-4',
+        'Divya Menon',
+        'Chennai',
+        5,
+        'Feather-light on the ears',
+        'So comfortable that I forget I am wearing them all day. Love that the designs look minimal yet polished for both kurtas and office shirts.',
+        '2026-11-22 11:20:00',
+      ],
+      [
+        'rev-seed-5',
+        'Rhea Deshmukh',
+        'Pune',
+        4,
+        'Honest quality for the price',
+        'Finally found anti-tarnish everyday jewellery that does not fade after two outings. Delivery was fast and the clasps feel super sturdy.',
+        '2026-11-20 16:05:00',
+      ],
+      [
+        'rev-seed-6',
+        'Nandini Kapoor',
+        'New Delhi',
+        5,
+        'My daily stack staples',
+        'Layered two SMOL chains for a wedding weekend and got endless compliments. Not a single green mark or dull spot afterwards.',
+        '2026-11-18 09:40:00',
+      ],
+    ];
+
+    for (const r of seedReviews) {
+      await run(
+        `INSERT INTO reviews (id, user_id, customer_name, customer_email, location, rating, title, comment, is_verified, is_approved, created_at)
+         VALUES (?, NULL, ?, NULL, ?, ?, ?, ?, 1, 1, ?)`,
+        r
+      );
     }
   }
 }

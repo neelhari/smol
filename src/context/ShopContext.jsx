@@ -21,6 +21,7 @@ export function ShopProvider({ children }) {
   const [banners, setBanners] = useState(INITIAL_BANNERS);
   const [coupons, setCoupons] = useState([]);
   const [orders, setOrders] = useState([]);
+  const [reviews, setReviews] = useState([]);
   const [storeSettings, setStoreSettings] = useState(INITIAL_SETTINGS);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -76,13 +77,14 @@ export function ShopProvider({ children }) {
         }
       };
 
-      const [prodsRes, catsRes, bansRes, setsRes, ordsRes, cpnsRes] = await Promise.all([
+      const [prodsRes, catsRes, bansRes, setsRes, ordsRes, cpnsRes, revsRes] = await Promise.all([
         fetchJson('/api/products'),
         fetchJson('/api/categories'),
         fetchJson('/api/banners'),
         fetchJson('/api/settings'),
         fetchJson('/api/orders'),
         fetchJson('/api/coupons'),
+        fetchJson('/api/reviews'),
       ]);
 
       if (Array.isArray(prodsRes)) {
@@ -106,6 +108,9 @@ export function ShopProvider({ children }) {
       }
       if (Array.isArray(cpnsRes)) {
         setCoupons(cpnsRes);
+      }
+      if (Array.isArray(revsRes)) {
+        setReviews(revsRes);
       }
 
       if (authToken) {
@@ -535,6 +540,31 @@ export function ShopProvider({ children }) {
     }
   };
 
+  const submitWebsiteReview = async ({ rating, title, comment, location }) => {
+    if (!authToken) {
+      return { ok: false, error: 'Please sign in with a registered account to submit a review' };
+    }
+    try {
+      const res = await fetch('/api/reviews', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({ rating, title, comment, location }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        return { ok: false, error: data.error || 'Could not publish review' };
+      }
+      setReviews((prev) => [data, ...prev]);
+      showToast('Thank you! Your review is now live.');
+      return { ok: true, review: data };
+    } catch {
+      return { ok: false, error: 'Unable to connect to server' };
+    }
+  };
+
   return (
     <ShopContext.Provider
       value={{
@@ -549,6 +579,7 @@ export function ShopProvider({ children }) {
         banners,
         coupons,
         orders,
+        reviews,
         storeSettings,
         refreshData: loadDatabaseData,
         wishlist,
@@ -586,6 +617,7 @@ export function ShopProvider({ children }) {
         requestPasswordReset,
         confirmPasswordReset,
         updateUserProfile,
+        submitWebsiteReview,
         showSplash,
         setShowSplash,
         triggerSplash,

@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
   ArrowRight,
-  Sparkles,
   Gem,
   Truck,
   RotateCcw,
@@ -10,6 +9,9 @@ import {
   VolumeX,
   ChevronLeft,
   ChevronRight,
+  Star,
+  PenLine,
+  X,
 } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 import ProductCard from '../components/ProductCard';
@@ -20,9 +22,13 @@ export default function HomeView() {
     categories,
     products,
     banners,
+    reviews,
+    user,
     storeSettings,
     setActiveCategory,
     setSelectedProduct,
+    setCurrentView,
+    submitWebsiteReview,
   } = useShop();
 
   const [activeSlide, setActiveSlide] = useState(0);
@@ -30,6 +36,45 @@ export default function HomeView() {
   const [favoriteIndex, setFavoriteIndex] = useState(0);
   const [touchStartX, setTouchStartX] = useState(null);
   const [isFavoritePaused, setIsFavoritePaused] = useState(false);
+
+  // Registered-Customer Review Form State
+  const [isReviewFormOpen, setIsReviewFormOpen] = useState(false);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewHoverRating, setReviewHoverRating] = useState(0);
+  const [reviewTitle, setReviewTitle] = useState('');
+  const [reviewLocation, setReviewLocation] = useState('');
+  const [reviewComment, setReviewComment] = useState('');
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
+  const [reviewError, setReviewError] = useState('');
+  const [reviewSuccess, setReviewSuccess] = useState('');
+
+  const handleReviewSubmit = async (e) => {
+    e.preventDefault();
+    setReviewError('');
+    setReviewSuccess('');
+    if (reviewComment.trim().length < 8) {
+      setReviewError('Please share at least a sentence about your experience (min 8 characters).');
+      return;
+    }
+    setReviewSubmitting(true);
+    const res = await submitWebsiteReview({
+      rating: reviewRating,
+      title: reviewTitle,
+      comment: reviewComment,
+      location: reviewLocation,
+    });
+    setReviewSubmitting(false);
+    if (!res.ok) {
+      setReviewError(res.error || 'Could not publish review');
+      return;
+    }
+    setReviewRating(5);
+    setReviewTitle('');
+    setReviewLocation('');
+    setReviewComment('');
+    setIsReviewFormOpen(false);
+    setReviewSuccess('Thank you! Your review has been added below.');
+  };
 
   // Filter banners dynamically from Database
   const heroBanners = banners.filter((b) => b.type === 'hero' && b.is_active);
@@ -1146,6 +1191,272 @@ export default function HomeView() {
           </div>
         </section>
       )}
+
+      {/* 6C. CUSTOMER REVIEWS — HORIZONTAL LUXURY MARQUEE + REGISTERED CUSTOMER REVIEW FORM */}
+      <section className="w-full py-4 sm:py-6 space-y-6 overflow-hidden">
+        {/* Header & Action CTA */}
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div>
+            <span className="text-[10px] sm:text-[11px] uppercase tracking-[0.26em] font-medium text-[#A4885F] block mb-1.5">
+              LOVED BY OUR COMMUNITY
+            </span>
+            <h2 className="font-serif text-3xl sm:text-5xl font-normal text-[#1D1B1A] tracking-tight leading-none">
+              Words from <span className="italic text-[#78182E]">SMOL Girls</span>
+            </h2>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+            {reviews.length > 0 && (() => {
+              const avgRating = (
+                reviews.reduce((acc, r) => acc + Number(r.rating || 5), 0) / reviews.length
+              ).toFixed(1);
+              return (
+                <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-[#FAF5EE] border border-[#E5D6C3] text-xs text-[#1D1B1A]">
+                  <Star className="w-3.5 h-3.5 fill-[#C59B43] text-[#C59B43]" />
+                  <span className="font-semibold">{avgRating} / 5</span>
+                  <span className="text-[#6E5B52]">({reviews.length} Reviews)</span>
+                </div>
+              );
+            })()}
+
+            {user ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setReviewError('');
+                  setReviewSuccess('');
+                  setIsReviewFormOpen((prev) => !prev);
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#78182E] hover:bg-[#5E0F1A] text-white text-[11px] font-semibold uppercase tracking-[0.16em] transition shadow-xs"
+              >
+                {isReviewFormOpen ? <X className="w-3.5 h-3.5" /> : <PenLine className="w-3.5 h-3.5" />}
+                <span>{isReviewFormOpen ? 'Close Form' : 'Write a Review'}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setCurrentView('account')}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-[#78182E]/40 hover:border-[#78182E] text-[#78182E] text-[11px] font-semibold uppercase tracking-[0.16em] transition"
+              >
+                <PenLine className="w-3.5 h-3.5" />
+                <span>Sign in to Review</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Success Toast Banner */}
+        {reviewSuccess && (
+          <div className="max-w-2xl mx-auto px-3 sm:px-6">
+            <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs text-center font-medium">
+              {reviewSuccess}
+            </div>
+          </div>
+        )}
+
+        {/* Registered Customer Review Form */}
+        {user && isReviewFormOpen && (
+          <div className="px-3 sm:px-6">
+            <form
+              onSubmit={handleReviewSubmit}
+              className="bg-[#FAF5EE] border border-[#E5D6C3] rounded-2xl p-5 sm:p-7 max-w-2xl mx-auto shadow-soft space-y-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E8D9C6]">
+                <div>
+                  <span className="text-[10px] uppercase tracking-[0.2em] font-semibold text-[#78182E] block">
+                    Share Your Experience
+                  </span>
+                  <p className="text-xs text-[#5C514B] mt-0.5">
+                    Posting as <strong className="text-[#1D1B1A]">{user.name || user.email}</strong>
+                  </p>
+                </div>
+                <span className="px-2.5 py-1 rounded-full bg-white border border-[#D4AF7A]/60 text-[10px] uppercase tracking-wider font-semibold text-[#78182E]">
+                  Verified Member
+                </span>
+              </div>
+
+              {reviewError && (
+                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs">
+                  {reviewError}
+                </div>
+              )}
+
+              {/* Interactive 5-Star Picker */}
+              <div>
+                <label className="block text-[11px] uppercase tracking-[0.16em] font-semibold text-[#6E5B52] mb-1.5">
+                  Your Rating
+                </label>
+                <div className="flex items-center gap-1.5">
+                  {[1, 2, 3, 4, 5].map((starVal) => {
+                    const active = starVal <= (reviewHoverRating || reviewRating);
+                    return (
+                      <button
+                        key={starVal}
+                        type="button"
+                        onClick={() => setReviewRating(starVal)}
+                        onMouseEnter={() => setReviewHoverRating(starVal)}
+                        onMouseLeave={() => setReviewHoverRating(0)}
+                        aria-label={`Rate ${starVal} stars`}
+                        className="p-1 transition-transform hover:scale-110"
+                      >
+                        <Star
+                          className={`w-6 h-6 transition-colors ${
+                            active
+                              ? 'fill-[#C59B43] text-[#C59B43]'
+                              : 'text-[#D3C4B1] fill-transparent'
+                          }`}
+                        />
+                      </button>
+                    );
+                  })}
+                  <span className="ml-2 text-xs text-[#5C514B] font-medium">
+                    {reviewRating} of 5
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input
+                  type="text"
+                  maxLength={100}
+                  value={reviewTitle}
+                  onChange={(e) => setReviewTitle(e.target.value)}
+                  placeholder="Headline (Optional)"
+                  className="w-full bg-white border border-[#E5D6C3] rounded-xl px-3.5 py-2.5 text-sm text-[#1D1B1A] placeholder:text-[#8E7D72] outline-none focus:border-[#78182E]"
+                />
+                <input
+                  type="text"
+                  maxLength={80}
+                  value={reviewLocation}
+                  onChange={(e) => setReviewLocation(e.target.value)}
+                  placeholder="City (Optional, e.g. Hyderabad)"
+                  className="w-full bg-white border border-[#E5D6C3] rounded-xl px-3.5 py-2.5 text-sm text-[#1D1B1A] placeholder:text-[#8E7D72] outline-none focus:border-[#78182E]"
+                />
+              </div>
+
+              <textarea
+                rows={3}
+                required
+                minLength={8}
+                maxLength={600}
+                value={reviewComment}
+                onChange={(e) => setReviewComment(e.target.value)}
+                placeholder="Share your experience with SMOL jewellery — finish, comfort, or gifting..."
+                className="w-full bg-white border border-[#E5D6C3] rounded-xl px-3.5 py-2.5 text-sm text-[#1D1B1A] placeholder:text-[#8E7D72] outline-none focus:border-[#78182E] resize-none"
+              />
+
+              <div className="flex items-center justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setIsReviewFormOpen(false)}
+                  className="px-4 py-2.5 text-xs font-semibold uppercase tracking-[0.15em] text-[#6E5B52] hover:text-[#1D1B1A]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={reviewSubmitting}
+                  className="px-6 py-2.5 rounded-full bg-[#78182E] hover:bg-[#5E0F1A] text-white text-xs font-semibold uppercase tracking-[0.18em] transition disabled:opacity-60"
+                >
+                  {reviewSubmitting ? 'Publishing...' : 'Publish Review'}
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {/* Horizontally Scrolling Marquee */}
+        {reviews.length > 0 && (
+          <div className="relative w-full overflow-x-auto sm:overflow-hidden no-scrollbar py-2">
+            {/* Soft Left & Right Edge Gradients on Desktop */}
+            <div
+              aria-hidden="true"
+              className="hidden sm:block pointer-events-none absolute inset-y-0 left-0 w-16 bg-gradient-to-r from-white to-transparent z-10"
+            />
+            <div
+              aria-hidden="true"
+              className="hidden sm:block pointer-events-none absolute inset-y-0 right-0 w-16 bg-gradient-to-l from-white to-transparent z-10"
+            />
+
+            <div className="animate-smol-marquee gap-4 sm:gap-5 px-3">
+              {[0, 1].map((copyIdx) =>
+                reviews.map((review) => {
+                  const initials = String(review.customer_name || 'S')
+                    .split(/\s+/)
+                    .filter(Boolean)
+                    .slice(0, 2)
+                    .map((p) => p[0].toUpperCase())
+                    .join('');
+                  const starCount = Math.min(5, Math.max(1, Number(review.rating || 5)));
+
+                  return (
+                    <article
+                      key={`${review.id}-loop-${copyIdx}`}
+                      aria-hidden={copyIdx === 1}
+                      className="w-[285px] sm:w-[345px] shrink-0 bg-[#FDFBF8] border border-[#EAE0D3] hover:border-[#D4AF7A] rounded-2xl p-5 sm:p-6 shadow-[0_8px_24px_-14px_rgba(74,12,29,0.16)] flex flex-col justify-between transition-colors"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between mb-3">
+                          <div className="flex items-center gap-0.5">
+                            {[1, 2, 3, 4, 5].map((n) => (
+                              <Star
+                                key={n}
+                                className={`w-3.5 h-3.5 ${
+                                  n <= starCount
+                                    ? 'fill-[#C59B43] text-[#C59B43]'
+                                    : 'text-[#DDD0C0] fill-transparent'
+                                }`}
+                              />
+                            ))}
+                          </div>
+                          <span
+                            aria-hidden="true"
+                            className="font-serif text-3xl leading-none text-[#78182E]/20 select-none"
+                          >
+                            &ldquo;
+                          </span>
+                        </div>
+
+                        {review.title && (
+                          <h3 className="font-serif text-lg font-normal text-[#1D1B1A] leading-snug mb-1.5">
+                            {review.title}
+                          </h3>
+                        )}
+                        <p className="text-xs sm:text-[13px] leading-relaxed text-[#5C514B]">
+                          {review.comment}
+                        </p>
+                      </div>
+
+                      <div className="mt-4 pt-3.5 border-t border-[#EFE6DA] flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-8 h-8 rounded-full bg-[#4A0C1D] text-[#E5C99C] flex items-center justify-center font-serif text-xs font-medium shrink-0">
+                            {initials}
+                          </div>
+                          <div className="min-w-0">
+                            <span className="text-xs font-semibold text-[#1D1B1A] block truncate">
+                              {review.customer_name}
+                            </span>
+                            {review.location && (
+                              <span className="text-[10px] text-[#7D6C62] block truncate">
+                                {review.location}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        {Boolean(review.is_verified) && (
+                          <span className="px-2 py-0.5 rounded-full bg-[#FAF5EE] border border-[#E5D6C3] text-[9px] uppercase tracking-wider font-semibold text-[#78182E] shrink-0">
+                            Verified
+                          </span>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        )}
+      </section>
 
       {/* 7. TRUST BAR (Admin-editable from storeSettings) */}
       <section className="px-3 sm:px-6 max-w-7xl mx-auto">

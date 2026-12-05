@@ -1561,6 +1561,81 @@ app.post('/api/auth/reset-password', async (req, res) => {
   }
 });
 
+// ==========================================
+// 10. CUSTOMER REVIEWS API (Public Read + Registered-User Write)
+// ==========================================
+app.get('/api/reviews', async (req, res) => {
+  try {
+    const rows = await query(
+      `SELECT id, customer_name, location, rating, title, comment, is_verified, created_at
+       FROM reviews
+       WHERE is_approved = 1
+       ORDER BY created_at DESC`
+    );
+    res.json(rows);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post('/api/reviews', async (req, res) => {
+  try {
+    const user = await getAuthenticatedUser(req);
+    if (!user) {
+      return res.status(401).json({
+        error: 'Please sign in with a registered account to submit a review',
+      });
+    }
+
+    const { rating, title, comment, location } = req.body || {};
+    const numRating = Number(rating);
+    if (!Number.isInteger(numRating) || numRating < 1 || numRating > 5) {
+      return res.status(400).json({ error: 'Rating must be an integer between 1 and 5' });
+    }
+
+    const cleanComment = String(comment || '').trim();
+    if (cleanComment.length < 8 || cleanComment.length > 600) {
+      return res.status(400).json({
+        error: 'Review comment must be between 8 and 600 characters long',
+      });
+    }
+
+    const cleanTitle = String(title || '').trim().slice(0, 100);
+    const cleanLocation = String(location || '').trim().slice(0, 80);
+    const customerName =
+      String(user.name || '').trim() || normalizeEmail(user.email).split('@')[0];
+    const reviewId = `rev-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+    const nowSql = new Date().toISOString().slice(0, 19).replace('T', ' ');
+
+    await run(
+      `INSERT INTO reviews (id, user_id, customer_name, customer_email, location, rating, title, comment, is_verified, is_approved, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?)`,
+      [
+        reviewId,
+        user.id,
+        customerName,
+        normalizeEmail(user.email),
+        cleanLocation || null,
+        numRating,
+        cleanTitle || null,
+        cleanComment,
+        nowSql,
+      ]
+    );
+
+    const created = await get(
+      `SELECT id, customer_name, location, rating, title, comment, is_verified, created_at
+       FROM reviews
+       WHERE id = ?`,
+      [reviewId]
+    );
+    res.status(201).json(created);
+  } catch (error) {
+    console.error('Create review error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
 // Serve built React frontend (dist) when running in production (e.g. Hostinger)
 const distDir = path.join(__dirname, '..', 'dist');
 if (fs.existsSync(distDir)) {

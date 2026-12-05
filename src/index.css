@@ -59,3 +59,29 @@
 .luxury-glow {
   box-shadow: 0 10px 30px -5px rgba(128, 0, 32, 0.12);
 }
+
+/* Smooth Horizontal Customer Review Marquee */
+@keyframes smol-marquee {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-smol-marquee {
+  display: flex;
+  width: max-content;
+  animation: smol-marquee 42s linear infinite;
+}
+
+.animate-smol-marquee:hover {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-smol-marquee {
+    animation: none;
+  }
+}
