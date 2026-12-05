@@ -257,51 +257,51 @@ export default function HomeView() {
       })()}
 
       {/* 2. UNIQUE LUXURY CATEGORIES SETUP (From Database) */}
-      <section className="px-3 sm:px-6 max-w-7xl mx-auto space-y-4">
-        <div className="flex items-end justify-between px-1">
-          <div>
-            <span className="text-[10px] sm:text-[11px] uppercase tracking-[0.22em] font-medium text-[#78182E] block mb-1">
-              {storeSettings.heading_categories_eyebrow || 'The Collections'}
-            </span>
-            <h2 className="font-serif text-2xl sm:text-4xl font-normal text-[#1D1B1A] tracking-tight leading-none">
-              {renderEditorialTitle(storeSettings.heading_categories_title || 'Curated *Categories*')}
-            </h2>
-          </div>
-          <button
-            onClick={() => setActiveCategory('rings')}
-            className="text-[10px] sm:text-[11px] font-medium uppercase tracking-[0.18em] text-[#1D1B1A] hover:text-[#78182E] border-b border-[#1D1B1A]/30 hover:border-[#78182E] pb-0.5 flex items-center gap-1 transition"
-          >
-            <span>{storeSettings.heading_categories_cta || 'View All'}</span>
-            <ArrowRight className="w-3 h-3" />
-          </button>
-        </div>
-
-        {/* Unique Architectural Arch-Card Grid */}
-        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5 sm:gap-4">
-          {categories.map((cat) => (
-            <div
-              key={cat.id}
-              onClick={() => setActiveCategory(cat.id)}
-              className="group cursor-pointer flex flex-col items-center bg-[#EAE8E4] rounded-2xl p-2 border border-[#D8D4CE] hover:border-[#78182E]/70 shadow-soft hover:shadow-card transition-all"
-            >
-              {/* Product Visual */}
-              <div className="aspect-[4/5] w-full rounded-xl overflow-hidden bg-[#FAF9F7] mb-2 flex items-center justify-center">
-                <img
-                  src={cat.image}
-                  alt={cat.name}
-                  className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-108"
-                />
-              </div>
-
-              {/* Title & Tag */}
-              <h3 className="font-serif text-xs sm:text-sm font-normal text-[#1D1B1A] group-hover:text-[#78182E] transition truncate w-full text-center">
-                {cat.name}
-              </h3>
-              <span className="text-[9px] uppercase tracking-[0.15em] text-[#1D1B1A]/55 block">
-                {cat.itemCount ?? cat.item_count ?? 0} Designs
+      <section className={`w-full bg-[#4A0C1D] py-8 sm:py-12 !mt-0 ${timelessBanner ? '!-mb-8 sm:!-mb-12' : ''}`}>
+        <div className="px-3 sm:px-6 max-w-7xl mx-auto space-y-5 sm:space-y-7">
+          <div className="flex items-end justify-between px-1">
+            <div>
+              <span className="text-[10px] sm:text-[11px] uppercase tracking-[0.22em] font-medium text-[#D9B69E]/80 block mb-1.5">
+                {storeSettings.heading_categories_eyebrow || 'The Collections'}
               </span>
+              <h2 className="font-serif text-2xl sm:text-4xl font-normal text-[#F7EDE2] tracking-tight leading-none">
+                {renderEditorialTitle(storeSettings.heading_categories_title || 'Curated *Categories*')}
+              </h2>
             </div>
-          ))}
+            <button
+              onClick={() => setActiveCategory('rings')}
+              className="text-[10px] sm:text-[11px] font-medium uppercase tracking-[0.18em] text-[#F7EDE2]/90 hover:text-[#E5C99C] border-b border-[#F7EDE2]/50 hover:border-[#E5C99C] pb-0.5 flex items-center gap-1 transition"
+            >
+              <span>{storeSettings.heading_categories_cta || 'View All'}</span>
+              <ArrowRight className="w-3 h-3" />
+            </button>
+          </div>
+
+          {/* Unique Architectural Oval Capsule Card Grid */}
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-3 sm:gap-5">
+            {categories.map((cat) => (
+              <div
+                key={cat.id}
+                onClick={() => setActiveCategory(cat.id)}
+                className="group cursor-pointer rounded-full border border-[#D4AF7A]/55 hover:border-[#E5C99C] p-1.5 sm:p-2 bg-[#4A0C1D] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_12px_28px_rgba(0,0,0,0.35)]"
+              >
+                <div className="w-full h-full rounded-full overflow-hidden flex flex-col bg-[#4A0C1D]">
+                  <div className="w-full aspect-[4/4.4] overflow-hidden bg-[#2A0510]">
+                    <img
+                      src={cat.image}
+                      alt={cat.name}
+                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-108"
+                    />
+                  </div>
+                  <div className="w-full pt-2 pb-3.5 sm:pt-3 sm:pb-5 px-2 text-center bg-[#4A0C1D]">
+                    <h3 className="font-serif text-xs sm:text-base font-normal text-[#F7EDE2] group-hover:text-[#E5C99C] transition truncate">
+                      {cat.name}
+                    </h3>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       </section>
 
