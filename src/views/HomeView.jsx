@@ -393,7 +393,7 @@ export default function HomeView() {
                 alt={timelessBanner.title}
                 className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-102"
               />
-              <div className="absolute inset-0 bg-gradient-to-r from-[#2B1B1F]/70 via-[#2B1B1F]/35 to-transparent" />
+              <div className="absolute inset-0 bg-gradient-to-r from-[#4B3626]/52 via-[#4B3626]/20 to-transparent" />
 
               {/* Title + Frosted Pill + Subtitle positioned above the 2 overlapping cards */}
               <div className="absolute inset-0 flex items-start pt-5 sm:pt-9">

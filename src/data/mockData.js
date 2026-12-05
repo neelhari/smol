@@ -358,7 +358,7 @@ export const INITIAL_BANNERS = [
     title: 'Timeless Gold Brilliance',
     subtitle: 'Classic craftsmanship re-imagined for effortless everyday grace.',
     cta: 'Explore Edit',
-    image: '/assets/banner-timeless-retina.jpg',
+    image: '/assets/banners/timeless-banner-clean.jpg',
     target_category: 'collections',
     badge: 'Signature Collection',
     sort_order: 1,

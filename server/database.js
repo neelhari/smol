@@ -679,6 +679,14 @@ export async function seedDatabaseIfEmpty() {
     }
   }
 
+  // Upgrade legacy burgundy timeless banner images to the clean warm-beige banner
+  await run(
+    `UPDATE banners
+     SET image = '/assets/banners/timeless-banner-clean.jpg'
+     WHERE type = 'timeless'
+       AND (image IN ('/assets/banner-timeless-retina.jpg', '/assets/timeless-collections-banner.jpg') OR image IS NULL OR image = '')`
+  );
+
   // Ensure all dynamic site headings, trust bar, footer, and splash settings exist
   const ensureSettings = [
     ['splash_enabled', '1'],
