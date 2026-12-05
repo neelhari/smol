@@ -18,6 +18,9 @@ import {
   Layers,
   Tag,
   Menu,
+  MapPin,
+  CheckCircle2,
+  Truck,
 } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 import SmolLogo from '../components/SmolLogo';
@@ -99,6 +102,31 @@ export default function AdminView() {
     heightCm: 5,
   });
 
+  // Shiprocket Store Pickup Management
+  const [pickupData, setPickupData] = useState({
+    configured: false,
+    activePickupLocation: '',
+    source: 'env',
+    envFallback: 'Primary',
+    locations: [],
+  });
+  const [loadingPickups, setLoadingPickups] = useState(false);
+  const [savingPickup, setSavingPickup] = useState(false);
+  const [showAddPickupForm, setShowAddPickupForm] = useState(false);
+  const [newPickupForm, setNewPickupForm] = useState({
+    pickup_location: '',
+    name: 'Bhargavi Bejagam',
+    email: 'bhargavismol@gmail.com',
+    phone: '9603563863',
+    address: '',
+    address_2: '',
+    city: 'Hyderabad',
+    state: 'Telangana',
+    country: 'India',
+    pin_code: '500074',
+    setAsActive: true,
+  });
+
   const safeFetch = async (url, fallback) => {
     try {
       const res = await fetch(url);
@@ -106,6 +134,27 @@ export default function AdminView() {
       return await res.json();
     } catch {
       return fallback;
+    }
+  };
+
+  const fetchShiprocketPickups = async () => {
+    setLoadingPickups(true);
+    try {
+      const res = await fetch('/api/shiprocket/pickups');
+      const data = await res.json();
+      if (res.ok && data) {
+        setPickupData({
+          configured: Boolean(data.configured),
+          activePickupLocation: data.activePickupLocation || 'Primary',
+          source: data.source || 'env',
+          envFallback: data.envFallback || 'Primary',
+          locations: Array.isArray(data.locations) ? data.locations : [],
+        });
+      }
+    } catch {
+      // Non-blocking fallback
+    } finally {
+      setLoadingPickups(false);
     }
   };
 
@@ -135,6 +184,8 @@ export default function AdminView() {
       if (setsRes && Object.keys(setsRes).length > 0) setSettings((prev) => ({ ...prev, ...setsRes }));
       if (Array.isArray(catsRes) && catsRes.length > 0) setCategories(catsRes);
       if (Array.isArray(cpnsRes)) setCoupons(cpnsRes);
+
+      fetchShiprocketPickups();
     } catch (err) {
       console.error('Failed to load admin data:', err);
       setDbMode('offline');
@@ -330,6 +381,60 @@ export default function AdminView() {
       await refreshData();
     } catch {
       showToast('Error deleting coupon');
+    }
+  };
+
+  // Shiprocket Pickup Location handlers
+  const handleSetActivePickup = async (pickupLocation) => {
+    setSavingPickup(true);
+    try {
+      const res = await fetch('/api/shiprocket/pickups/active', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pickup_location: pickupLocation }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to update pickup location');
+      showToast(`Active Shiprocket pickup set to "${pickupLocation}"`);
+      await fetchShiprocketPickups();
+    } catch (err) {
+      showToast(err.message || 'Error setting pickup location');
+    } finally {
+      setSavingPickup(false);
+    }
+  };
+
+  const handleAddPickup = async (e) => {
+    e.preventDefault();
+    setSavingPickup(true);
+    try {
+      const res = await fetch('/api/shiprocket/pickups', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newPickupForm),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to add pickup address');
+      showToast(`Pickup address "${newPickupForm.pickup_location}" added to Shiprocket!`);
+      setNewPickupForm({
+        pickup_location: '',
+        name: 'Bhargavi Bejagam',
+        email: 'bhargavismol@gmail.com',
+        phone: '9603563863',
+        address: '',
+        address_2: '',
+        city: 'Hyderabad',
+        state: 'Telangana',
+        country: 'India',
+        pin_code: '500074',
+        setAsActive: true,
+      });
+      setShowAddPickupForm(false);
+      await fetchShiprocketPickups();
+    } catch (err) {
+      showToast(err.message || 'Could not add Shiprocket pickup address');
+    } finally {
+      setSavingPickup(false);
     }
   };
 
@@ -1348,54 +1453,307 @@ export default function AdminView() {
           )}
 
           {/* ============================================================== */}
-          {/* 8. STORE RULES & SUPPORT */}
+          {/* 8. STORE RULES & SUPPORT + SHIPROCKET PICKUP MANAGER */}
           {/* ============================================================== */}
           {activeTab === 'settings' && (
-            <div className="max-w-2xl bg-white rounded-3xl p-6 sm:p-8 border border-warm-cream/80 shadow-soft space-y-5">
-              <div>
-                <h1 className="font-serif text-2xl sm:text-3xl font-normal text-stone-charcoal">
-                  Store Rules &amp; Support
-                </h1>
-                <p className="text-xs text-rustic">
-                  Controls active promo codes, shipping thresholds, and customer care contact details.
-                </p>
+            <div className="space-y-6 max-w-3xl">
+              <div className="bg-white rounded-3xl p-6 sm:p-8 border border-warm-cream/80 shadow-soft space-y-5">
+                <div>
+                  <h1 className="font-serif text-2xl sm:text-3xl font-normal text-stone-charcoal">
+                    Store Rules &amp; Support
+                  </h1>
+                  <p className="text-xs text-rustic">
+                    Controls active shipping thresholds and customer care contact details.
+                  </p>
+                </div>
+
+                <form onSubmit={handleSaveSettings} className="space-y-4 text-xs">
+                  <div>
+                    <label className="font-bold text-stone-charcoal block mb-1">Free Shipping Above (₹)</label>
+                    <input
+                      type="number"
+                      value={settings.free_shipping_threshold || ''}
+                      onChange={(e) => setSettings({ ...settings, free_shipping_threshold: e.target.value })}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className="font-bold text-stone-charcoal block mb-1">Customer Support Phone</label>
+                    <input
+                      type="text"
+                      value={settings.support_phone || ''}
+                      onChange={(e) => setSettings({ ...settings, support_phone: e.target.value })}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className="font-bold text-stone-charcoal block mb-1">Customer Support Email</label>
+                    <input
+                      type="email"
+                      value={settings.support_email || ''}
+                      onChange={(e) => setSettings({ ...settings, support_email: e.target.value })}
+                      className={inputClass}
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="w-full py-3 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-bold text-xs shadow-md transition"
+                  >
+                    Save Settings to Database
+                  </button>
+                </form>
               </div>
 
-              <form onSubmit={handleSaveSettings} className="space-y-4 text-xs">
-                <div>
-                  <label className="font-bold text-stone-charcoal block mb-1">Free Shipping Above (₹)</label>
-                  <input
-                    type="number"
-                    value={settings.free_shipping_threshold || ''}
-                    onChange={(e) => setSettings({ ...settings, free_shipping_threshold: e.target.value })}
-                    className={inputClass}
-                  />
+              {/* Shiprocket Store Pickup Address Card */}
+              <div className="bg-white rounded-3xl p-6 sm:p-8 border border-warm-cream/80 shadow-soft space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h2 className="font-serif text-xl sm:text-2xl font-normal text-stone-charcoal flex items-center gap-2">
+                        <Truck className="w-5 h-5 text-burgundy" />
+                        <span>Shiprocket Store Pickup Address</span>
+                      </h2>
+                      <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-burgundy/10 text-burgundy">
+                        Active: {pickupData.activePickupLocation || 'Primary'} ({pickupData.source === 'admin' ? 'Admin DB' : 'Env Fallback'})
+                      </span>
+                    </div>
+                    <p className="text-xs text-rustic mt-1">
+                      Used automatically for website order rates &amp; Shiprocket dispatch.{' '}
+                      <code className="text-[11px] bg-butter/70 px-1.5 py-0.5 rounded">SHIPROCKET_PICKUP_LOCATION</code> stays as safe fallback.
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={fetchShiprocketPickups}
+                      disabled={loadingPickups}
+                      className="p-2 rounded-full border border-warm-cream hover:bg-butter text-stone-charcoal transition"
+                      title="Refresh pickup locations from Shiprocket"
+                    >
+                      <RefreshCw className={`w-4 h-4 ${loadingPickups ? 'animate-spin' : ''}`} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowAddPickupForm((prev) => !prev)}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-burgundy hover:bg-burgundy-hover text-white text-xs font-bold shadow-sm transition"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>{showAddPickupForm ? 'Cancel' : 'Add New Pickup Address'}</span>
+                    </button>
+                  </div>
                 </div>
-                <div>
-                  <label className="font-bold text-stone-charcoal block mb-1">Customer Support Phone</label>
-                  <input
-                    type="text"
-                    value={settings.support_phone || ''}
-                    onChange={(e) => setSettings({ ...settings, support_phone: e.target.value })}
-                    className={inputClass}
-                  />
+
+                {/* Add New Pickup Location Form */}
+                {showAddPickupForm && (
+                  <form
+                    onSubmit={handleAddPickup}
+                    className="p-4 sm:p-5 rounded-2xl bg-butter/35 border border-warm-cream space-y-3 text-xs"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-burgundy uppercase tracking-wider text-[11px]">
+                        Register New Shiprocket Pickup Address
+                      </span>
+                      <span className="text-[10px] text-rustic">Shiprocket requires a unique nickname per address</span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="font-bold text-stone-charcoal block mb-1">Location Nickname *</label>
+                        <input
+                          type="text"
+                          required
+                          maxLength={36}
+                          placeholder="e.g. Hyderabad-Studio-2"
+                          value={newPickupForm.pickup_location}
+                          onChange={(e) => setNewPickupForm({ ...newPickupForm, pickup_location: e.target.value })}
+                          className={inputClass}
+                        />
+                      </div>
+                      <div>
+                        <label className="font-bold text-stone-charcoal block mb-1">Contact Name *</label>
+                        <input
+                          type="text"
+                          required
+                          value={newPickupForm.name}
+                          onChange={(e) => setNewPickupForm({ ...newPickupForm, name: e.target.value })}
+                          className={inputClass}
+                        />
+                      </div>
+                      <div>
+                        <label className="font-bold text-stone-charcoal block mb-1">10-Digit Phone *</label>
+                        <input
+                          type="tel"
+                          required
+                          value={newPickupForm.phone}
+                          onChange={(e) => setNewPickupForm({ ...newPickupForm, phone: e.target.value })}
+                          className={inputClass}
+                        />
+                      </div>
+                      <div>
+                        <label className="font-bold text-stone-charcoal block mb-1">Contact Email *</label>
+                        <input
+                          type="email"
+                          required
+                          value={newPickupForm.email}
+                          onChange={(e) => setNewPickupForm({ ...newPickupForm, email: e.target.value })}
+                          className={inputClass}
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="font-bold text-stone-charcoal block mb-1">
+                        Address Line 1 (Include House / Plot / Flat No.) *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="Plot No. 76, H.No. 3-2-103, Shathavahana Nagar, Road No. 4"
+                        value={newPickupForm.address}
+                        onChange={(e) => setNewPickupForm({ ...newPickupForm, address: e.target.value })}
+                        className={inputClass}
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                      <div className="sm:col-span-1">
+                        <label className="font-bold text-stone-charcoal block mb-1">PIN Code *</label>
+                        <input
+                          type="text"
+                          required
+                          maxLength={6}
+                          placeholder="500074"
+                          value={newPickupForm.pin_code}
+                          onChange={(e) => setNewPickupForm({ ...newPickupForm, pin_code: e.target.value })}
+                          className={inputClass}
+                        />
+                      </div>
+                      <div className="sm:col-span-1">
+                        <label className="font-bold text-stone-charcoal block mb-1">City *</label>
+                        <input
+                          type="text"
+                          required
+                          value={newPickupForm.city}
+                          onChange={(e) => setNewPickupForm({ ...newPickupForm, city: e.target.value })}
+                          className={inputClass}
+                        />
+                      </div>
+                      <div className="sm:col-span-1">
+                        <label className="font-bold text-stone-charcoal block mb-1">State *</label>
+                        <input
+                          type="text"
+                          required
+                          value={newPickupForm.state}
+                          onChange={(e) => setNewPickupForm({ ...newPickupForm, state: e.target.value })}
+                          className={inputClass}
+                        />
+                      </div>
+                      <div className="sm:col-span-1">
+                        <label className="font-bold text-stone-charcoal block mb-1">Landmark (Opt.)</label>
+                        <input
+                          type="text"
+                          placeholder="LB Nagar"
+                          value={newPickupForm.address_2}
+                          onChange={(e) => setNewPickupForm({ ...newPickupForm, address_2: e.target.value })}
+                          className={inputClass}
+                        />
+                      </div>
+                    </div>
+
+                    <label className="flex items-center gap-2 font-semibold text-stone-charcoal cursor-pointer pt-1">
+                      <input
+                        type="checkbox"
+                        checked={newPickupForm.setAsActive}
+                        onChange={(e) => setNewPickupForm({ ...newPickupForm, setAsActive: e.target.checked })}
+                      />
+                      <span>Set as active store pickup address immediately</span>
+                    </label>
+
+                    <button
+                      type="submit"
+                      disabled={savingPickup}
+                      className="px-5 py-2.5 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-bold text-xs shadow-sm transition disabled:opacity-60"
+                    >
+                      {savingPickup ? 'Saving to Shiprocket...' : 'Save Pickup Address to Shiprocket'}
+                    </button>
+                  </form>
+                )}
+
+                {/* Registered Pickup Addresses List */}
+                <div className="space-y-3">
+                  {!pickupData.configured ? (
+                    <div className="p-4 rounded-2xl bg-butter/40 border border-warm-cream text-xs text-rustic">
+                      Shiprocket credentials are not configured on this server yet.
+                    </div>
+                  ) : pickupData.locations.length === 0 ? (
+                    <div className="p-4 rounded-2xl bg-butter/40 border border-warm-cream text-xs text-rustic">
+                      {loadingPickups
+                        ? 'Loading registered pickup addresses from Shiprocket...'
+                        : 'No pickup addresses found in Shiprocket yet. Add one above.'}
+                    </div>
+                  ) : (
+                    pickupData.locations.map((loc) => {
+                      const isActive =
+                        String(loc.pickup_location || '').trim().toLowerCase() ===
+                        String(pickupData.activePickupLocation || '').trim().toLowerCase();
+                      return (
+                        <div
+                          key={loc.id || loc.pickup_location}
+                          className={`p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs ${
+                            isActive
+                              ? 'border-burgundy bg-burgundy/5'
+                              : 'border-warm-cream bg-butter/20'
+                          }`}
+                        >
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <MapPin className="w-3.5 h-3.5 text-burgundy shrink-0" />
+                              <span className="font-bold text-stone-charcoal text-sm">
+                                {loc.pickup_location}
+                              </span>
+                              {loc.is_primary_location === 1 && (
+                                <span className="text-[10px] px-2 py-0.5 rounded-full bg-stone-charcoal/10 text-stone-charcoal font-semibold">
+                                  Shiprocket Primary
+                                </span>
+                              )}
+                              {isActive && (
+                                <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-burgundy text-white font-bold">
+                                  <CheckCircle2 className="w-3 h-3" />
+                                  Active Pickup
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-rustic">
+                              {loc.address}
+                              {loc.address_2 ? `, ${loc.address_2}` : ''} — {loc.city}, {loc.state}{' '}
+                              <strong>{loc.pin_code}</strong>
+                            </p>
+                            <p className="text-[11px] text-rustic/80">
+                              Contact: {loc.name} • {loc.phone} • {loc.email}
+                            </p>
+                          </div>
+
+                          {!isActive && (
+                            <button
+                              type="button"
+                              disabled={savingPickup}
+                              onClick={() => handleSetActivePickup(loc.pickup_location)}
+                              className="px-4 py-2 rounded-full border border-burgundy text-burgundy hover:bg-burgundy hover:text-white font-bold text-[11px] transition shrink-0 disabled:opacity-50"
+                            >
+                              Set as Active
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
                 </div>
-                <div>
-                  <label className="font-bold text-stone-charcoal block mb-1">Customer Support Email</label>
-                  <input
-                    type="email"
-                    value={settings.support_email || ''}
-                    onChange={(e) => setSettings({ ...settings, support_email: e.target.value })}
-                    className={inputClass}
-                  />
-                </div>
-                <button
-                  type="submit"
-                  className="w-full py-3 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-bold text-xs shadow-md transition"
-                >
-                  Save Settings to Database
-                </button>
-              </form>
+
+                <p className="text-[11px] text-rustic/85 border-t border-warm-cream/60 pt-3">
+                  Note: Shiprocket allows adding new pickup locations via API, while modifying existing ones in-place is only possible inside the Shiprocket dashboard. To switch locations here, add a new address with a fresh nickname and click <strong>Set as Active</strong>.
+                </p>
+              </div>
             </div>
           )}
         </main>

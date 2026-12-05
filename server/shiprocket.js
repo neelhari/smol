@@ -103,18 +103,79 @@ async function shiprocketFetch(url, options = {}, retried = false) {
   return data;
 }
 
-export async function getPrimaryPickupLocation() {
-  if (cachedPickup) return cachedPickup;
+export function clearPickupCache() {
+  cachedPickup = null;
+}
+
+export async function listPickupLocations() {
   const url = process.env.SHIPROCKET_GET_PICKUP_LOCATIONS_URL || `${BASE_URL}/settings/company/pickup`;
   const data = await shiprocketFetch(url, { method: 'GET' });
-  const list = data?.data?.shipping_address || [];
-  const preferredName = String(process.env.SHIPROCKET_PICKUP_LOCATION || '').trim().toLowerCase();
-  const matchedByName = preferredName
-    ? list.find((a) => String(a.pickup_location || '').trim().toLowerCase() === preferredName)
+  return data?.data?.shipping_address || [];
+}
+
+export async function addPickupLocation({
+  pickup_location,
+  name,
+  email,
+  phone,
+  address,
+  address_2,
+  city,
+  state,
+  country,
+  pin_code,
+}) {
+  const cleanLocation = String(pickup_location || '').trim().slice(0, 36);
+  const cleanName = String(name || '').trim();
+  const cleanEmail = String(email || '').trim();
+  const cleanPhone = String(phone || '').replace(/\D/g, '').slice(-10);
+  const cleanAddress = String(address || '').trim();
+  const cleanCity = String(city || '').trim();
+  const cleanState = String(state || '').trim();
+  const cleanPin = String(pin_code || '').replace(/\D/g, '');
+
+  if (!cleanLocation) throw new Error('Pickup location nickname is required');
+  if (!cleanName) throw new Error('Contact person name is required');
+  if (!cleanEmail || !cleanEmail.includes('@')) throw new Error('Valid email is required');
+  if (cleanPhone.length !== 10) throw new Error('Valid 10-digit phone number is required');
+  if (!cleanAddress) throw new Error('Pickup address is required');
+  if (!cleanCity || !cleanState) throw new Error('City and state are required');
+  if (cleanPin.length !== 6) throw new Error('Valid 6-digit PIN code is required');
+
+  const url = process.env.SHIPROCKET_ADD_PICKUP_LOCATION_URL || `${BASE_URL}/settings/company/addpickup`;
+  const data = await shiprocketFetch(url, {
+    method: 'POST',
+    body: JSON.stringify({
+      pickup_location: cleanLocation,
+      name: cleanName,
+      email: cleanEmail,
+      phone: cleanPhone,
+      address: cleanAddress,
+      address_2: String(address_2 || '').trim(),
+      city: cleanCity,
+      state: cleanState,
+      country: String(country || 'India').trim() || 'India',
+      pin_code: cleanPin,
+    }),
+  });
+
+  clearPickupCache();
+  return data;
+}
+
+export async function getPrimaryPickupLocation(overrideName = null) {
+  const preferredRaw = String(overrideName || process.env.SHIPROCKET_PICKUP_LOCATION || '').trim();
+  const cacheKey = preferredRaw.toLowerCase();
+  if (cachedPickup && cachedPickup.cacheKey === cacheKey) return cachedPickup;
+
+  const list = await listPickupLocations();
+  const matchedByName = cacheKey
+    ? list.find((a) => String(a.pickup_location || '').trim().toLowerCase() === cacheKey)
     : null;
   const primary = matchedByName || list.find((a) => a.is_primary_location === 1) || list[0];
   cachedPickup = {
-    pickup_location: primary?.pickup_location || process.env.SHIPROCKET_PICKUP_LOCATION || 'Primary',
+    cacheKey,
+    pickup_location: primary?.pickup_location || preferredRaw || 'Primary',
     pin_code: String(primary?.pin_code || '500074'),
   };
   return cachedPickup;
@@ -154,13 +215,14 @@ export async function estimateShippingRate({
   breadthCm,
   heightCm,
   cod = false,
+  pickupLocationOverride = null,
 }) {
   const cleanPin = String(deliveryPincode || '').replace(/\D/g, '');
   if (cleanPin.length !== 6) {
     throw new Error('Valid 6-digit delivery pincode is required');
   }
 
-  const pickup = await getPrimaryPickupLocation();
+  const pickup = await getPrimaryPickupLocation(pickupLocationOverride);
   const baseServiceUrl =
     process.env.SHIPROCKET_SERVICEABILITY_URL || `${BASE_URL}/courier/serviceability`;
 
@@ -210,8 +272,9 @@ export async function createShiprocketAdhocOrder({
   discount,
   shipping,
   packageDimensions,
+  pickupLocationOverride = null,
 }) {
-  const pickup = await getPrimaryPickupLocation();
+  const pickup = await getPrimaryPickupLocation(pickupLocationOverride);
   const createUrl =
     process.env.SHIPROCKET_CREATE_ORDER_URL || `${BASE_URL}/orders/create/adhoc`;
 

@@ -10,7 +10,16 @@ import {
   calculatePackedPackage,
   estimateShippingRate,
   createShiprocketAdhocOrder,
+  clearPickupCache,
+  listPickupLocations,
+  addPickupLocation,
 } from './shiprocket.js';
+
+async function getActivePickupSetting() {
+  const row = await get("SELECT value FROM store_settings WHERE `key` = 'shiprocket_pickup_location'");
+  const val = row?.value ? String(row.value).trim() : '';
+  return val || null;
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -445,10 +454,12 @@ app.post('/api/shipping/estimate', async (req, res) => {
       });
     }
 
+    const pickupOverride = await getActivePickupSetting();
     const estimate = await estimateShippingRate({
       deliveryPincode,
       ...packageDimensions,
       cod: String(paymentMethod || '').toUpperCase() === 'COD',
+      pickupLocationOverride: pickupOverride,
     });
 
     res.json({
@@ -561,6 +572,7 @@ app.post('/api/orders', async (req, res) => {
     let serverShipping = 0;
     let estimatedCourierName = null;
 
+    const pickupOverride = isWebsiteOrder ? await getActivePickupSetting() : null;
     if (isWebsiteOrder) {
       const thresholdRow = await get("SELECT value FROM store_settings WHERE `key` = 'free_shipping_threshold'");
       const freeThreshold = parseFloat(thresholdRow?.value || '1000');
@@ -572,6 +584,7 @@ app.post('/api/orders', async (req, res) => {
               deliveryPincode: pin,
               ...packageDimensions,
               cod: String(paymentMethod || '').toUpperCase() === 'COD',
+              pickupLocationOverride: pickupOverride,
             });
             serverShipping = est.rate;
             estimatedCourierName = est.courierName;
@@ -609,6 +622,7 @@ app.post('/api/orders', async (req, res) => {
           discount: serverDiscount,
           shipping: serverShipping,
           packageDimensions,
+          pickupLocationOverride: pickupOverride,
         });
         shiprocketOrderId = srResult.shiprocketOrderId;
         shiprocketShipmentId = srResult.shiprocketShipmentId;
@@ -701,9 +715,121 @@ app.put('/api/settings', async (req, res) => {
     for (const [k, v] of entries) {
       await run('REPLACE INTO store_settings (`key`, value) VALUES (?, ?)', [k, String(v)]);
     }
+    if (req.body.shiprocket_pickup_location !== undefined) {
+      clearPickupCache();
+    }
     res.json({ success: true, message: 'Settings saved' });
   } catch (error) {
     res.status(500).json({ error: error.message });
+  }
+});
+
+// ==========================================
+// 6B. SHIPROCKET PICKUP LOCATIONS API
+// ==========================================
+app.get('/api/shiprocket/pickups', async (req, res) => {
+  try {
+    const activeFromDb = await getActivePickupSetting();
+    const envFallback = process.env.SHIPROCKET_PICKUP_LOCATION || 'Primary';
+
+    if (!isShiprocketConfigured()) {
+      return res.json({
+        configured: false,
+        activePickupLocation: activeFromDb || envFallback,
+        source: activeFromDb ? 'admin' : 'env',
+        envFallback,
+        locations: [],
+      });
+    }
+
+    const locations = await listPickupLocations();
+    const primaryFallback =
+      locations.find((l) => l.is_primary_location === 1)?.pickup_location ||
+      locations[0]?.pickup_location ||
+      envFallback;
+
+    res.json({
+      configured: true,
+      activePickupLocation: activeFromDb || envFallback || primaryFallback,
+      source: activeFromDb ? 'admin' : 'env',
+      envFallback,
+      locations,
+    });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.put('/api/shiprocket/pickups/active', async (req, res) => {
+  try {
+    const cleanName = String(req.body?.pickup_location || '').trim();
+    if (!cleanName) {
+      return res.status(400).json({ error: 'pickup_location is required' });
+    }
+    await run('REPLACE INTO store_settings (`key`, value) VALUES (?, ?)', [
+      'shiprocket_pickup_location',
+      cleanName,
+    ]);
+    clearPickupCache();
+    res.json({ success: true, activePickupLocation: cleanName });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post('/api/shiprocket/pickups', async (req, res) => {
+  try {
+    const {
+      pickup_location,
+      name,
+      email,
+      phone,
+      address,
+      address_2,
+      city,
+      state,
+      country,
+      pin_code,
+      setAsActive,
+    } = req.body || {};
+
+    if (!pickup_location || !name || !email || !phone || !address || !city || !state || !pin_code) {
+      return res.status(400).json({
+        error: 'All required fields (nickname, name, email, phone, address, city, state, pin_code) must be provided',
+      });
+    }
+
+    const created = await addPickupLocation({
+      pickup_location,
+      name,
+      email,
+      phone,
+      address,
+      address_2,
+      city,
+      state,
+      country,
+      pin_code,
+    });
+
+    const cleanLocation = String(pickup_location).trim().slice(0, 36);
+    if (setAsActive !== false) {
+      await run('REPLACE INTO store_settings (`key`, value) VALUES (?, ?)', [
+        'shiprocket_pickup_location',
+        cleanLocation,
+      ]);
+      clearPickupCache();
+    }
+
+    const activePickupLocation = await getActivePickupSetting();
+    res.status(201).json({
+      success: true,
+      created,
+      activePickupLocation: activePickupLocation || process.env.SHIPROCKET_PICKUP_LOCATION || 'Primary',
+    });
+  } catch (error) {
+    const isValidation = /required|valid/i.test(error.message);
+    res.status(isValidation ? 400 : 500).json({ error: error.message });
   }
 });
 
