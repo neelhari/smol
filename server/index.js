@@ -14,6 +14,12 @@ import {
   listPickupLocations,
   addPickupLocation,
 } from './shiprocket.js';
+import {
+  isRazorpayConfigured,
+  getRazorpayKeyId,
+  createRazorpayOrder,
+  verifyRazorpaySignature,
+} from './razorpay.js';
 
 async function getActivePickupSetting() {
   const row = await get("SELECT value FROM store_settings WHERE `key` = 'shiprocket_pickup_location'");
@@ -620,6 +626,304 @@ app.get('/api/orders', async (req, res) => {
   }
 });
 
+// Shared authoritative server breakdown for both Razorpay & Direct Orders
+async function computeOrderBreakdown({ items, couponCode, deliveryAddress, paymentMethod, isWebsiteOrder }) {
+  let serverSubtotal = 0;
+  const verifiedItems = [];
+  const packedItems = [];
+  for (const it of items) {
+    const qty = Math.max(1, parseInt(it.quantity || 1, 10));
+    const prodId = it.product?.id || it.id;
+    const dbProd = prodId
+      ? await get(
+          'SELECT id, name, price, weight_kg, length_cm, breadth_cm, height_cm FROM products WHERE id = ?',
+          [prodId]
+        )
+      : null;
+    const unitPrice = dbProd ? Number(dbProd.price) : Math.max(0, Number(it.price || it.product?.price || 0));
+    serverSubtotal += Math.round(unitPrice) * qty;
+    verifiedItems.push({
+      id: prodId || null,
+      name: dbProd ? dbProd.name : (it.name || it.product?.name || 'Jewellery Item'),
+      price: Math.round(unitPrice),
+      size: it.size || null,
+      quantity: qty,
+    });
+    packedItems.push({
+      quantity: qty,
+      weight_kg: dbProd?.weight_kg ?? 0.15,
+      length_cm: dbProd?.length_cm ?? 12,
+      breadth_cm: dbProd?.breadth_cm ?? 10,
+      height_cm: dbProd?.height_cm ?? 5,
+    });
+  }
+
+  let serverDiscount = 0;
+  if (couponCode && String(couponCode).trim()) {
+    const cleanCode = String(couponCode).trim().toUpperCase();
+    const coupon = await get('SELECT * FROM coupons WHERE UPPER(code) = ? AND is_active = 1', [cleanCode]);
+    if (coupon && serverSubtotal >= Number(coupon.min_order || 0)) {
+      serverDiscount =
+        coupon.discount_type === 'percent'
+          ? Math.min(serverSubtotal, Math.round((serverSubtotal * Number(coupon.discount_value)) / 100))
+          : Math.min(serverSubtotal, Math.round(Number(coupon.discount_value)));
+    }
+  }
+
+  const packageDimensions = calculatePackedPackage(packedItems);
+  let serverShipping = 0;
+  let estimatedCourierName = null;
+  const pickupOverride = isWebsiteOrder ? await getActivePickupSetting() : null;
+
+  if (isWebsiteOrder) {
+    const thresholdRow = await get("SELECT value FROM store_settings WHERE `key` = 'free_shipping_threshold'");
+    const freeThreshold = parseFloat(thresholdRow?.value || '1000');
+    if (serverSubtotal > 0 && serverSubtotal < freeThreshold) {
+      const pin = String(deliveryAddress?.pincode || '').replace(/\D/g, '');
+      if (pin.length === 6 && isShiprocketConfigured()) {
+        try {
+          const est = await estimateShippingRate({
+            deliveryPincode: pin,
+            ...packageDimensions,
+            cod: String(paymentMethod || '').toUpperCase() === 'COD',
+            pickupLocationOverride: pickupOverride,
+          });
+          serverShipping = est.rate;
+          estimatedCourierName = est.courierName;
+        } catch (err) {
+          console.warn('Shiprocket rate fallback to 99:', err.message);
+          serverShipping = 99;
+        }
+      } else {
+        serverShipping = 99;
+      }
+    }
+  }
+
+  const serverTotal = Math.max(0, serverSubtotal - serverDiscount + serverShipping);
+  return {
+    verifiedItems,
+    packageDimensions,
+    serverSubtotal,
+    serverDiscount,
+    serverShipping,
+    estimatedCourierName,
+    pickupOverride,
+    serverTotal,
+  };
+}
+
+async function saveOrderToDb({
+  customerName,
+  customerEmail,
+  customerPhone,
+  deliveryAddress,
+  paymentMethod,
+  normalizedSource,
+  paymentStatus,
+  razorpayOrderId = null,
+  razorpayPaymentId = null,
+  razorpaySignature = null,
+  breakdown,
+}) {
+  const isWebsiteOrder = normalizedSource === 'website';
+  const orderId = 'SMOL-' + Math.floor(1000 + Math.random() * 9000);
+  const createdAt = new Date().toISOString().slice(0, 19).replace('T', ' ');
+
+  let shiprocketOrderId = null;
+  let shiprocketShipmentId = null;
+
+  if (isWebsiteOrder && isShiprocketConfigured()) {
+    try {
+      const srResult = await createShiprocketAdhocOrder({
+        orderId,
+        orderDate: createdAt,
+        customerName: customerName || 'Guest Customer',
+        customerEmail: customerEmail || 'customer@smolshop.in',
+        customerPhone: customerPhone || '9603563863',
+        deliveryAddress: deliveryAddress || {},
+        items: breakdown.verifiedItems,
+        paymentMethod: paymentMethod || 'UPI',
+        subtotal: breakdown.serverSubtotal,
+        discount: breakdown.serverDiscount,
+        shipping: breakdown.serverShipping,
+        packageDimensions: breakdown.packageDimensions,
+        pickupLocationOverride: breakdown.pickupOverride,
+      });
+      shiprocketOrderId = srResult.shiprocketOrderId;
+      shiprocketShipmentId = srResult.shiprocketShipmentId;
+    } catch (srErr) {
+      console.error('Shiprocket create order error (order still saved):', srErr.message);
+    }
+  }
+
+  await run(
+    `INSERT INTO orders (
+      id, customer_name, customer_email, customer_phone, delivery_address,
+      items, subtotal, discount, shipping, total, payment_method, status,
+      order_source, shiprocket_order_id, shiprocket_shipment_id, shiprocket_courier,
+      payment_status, razorpay_order_id, razorpay_payment_id, razorpay_signature, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Confirmed', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      orderId,
+      customerName || 'Guest Customer',
+      customerEmail || 'customer@smolshop.in',
+      customerPhone || '9603563863',
+      JSON.stringify(deliveryAddress || {}),
+      JSON.stringify(breakdown.verifiedItems),
+      breakdown.serverSubtotal,
+      breakdown.serverDiscount,
+      breakdown.serverShipping,
+      breakdown.serverTotal,
+      paymentMethod || 'UPI',
+      normalizedSource,
+      shiprocketOrderId,
+      shiprocketShipmentId,
+      breakdown.estimatedCourierName,
+      paymentStatus,
+      razorpayOrderId,
+      razorpayPaymentId,
+      razorpaySignature,
+      createdAt,
+    ]
+  );
+
+  for (const it of breakdown.verifiedItems) {
+    if (it.id) {
+      await run(
+        `UPDATE products
+         SET stock_quantity = CASE WHEN stock_quantity > ? THEN stock_quantity - ? ELSE 0 END
+         WHERE id = ?`,
+        [it.quantity, it.quantity, it.id]
+      );
+    }
+  }
+
+  const created = await get('SELECT * FROM orders WHERE id = ?', [orderId]);
+  return {
+    ...created,
+    deliveryAddress: JSON.parse(created.delivery_address),
+    items: JSON.parse(created.items),
+  };
+}
+
+// ==========================================
+// 5B. RAZORPAY ONLINE PAYMENT API (Website Prepaid Orders)
+// ==========================================
+app.get('/api/payment/razorpay/config', (req, res) => {
+  res.json({
+    configured: isRazorpayConfigured(),
+    keyId: getRazorpayKeyId(),
+  });
+});
+
+app.post('/api/payment/razorpay/create-order', async (req, res) => {
+  try {
+    if (!isRazorpayConfigured()) {
+      return res.status(503).json({ error: 'Razorpay credentials are not configured on the server' });
+    }
+    const { items, couponCode, deliveryAddress, paymentMethod } = req.body || {};
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ error: 'Order must contain at least one item' });
+    }
+
+    const breakdown = await computeOrderBreakdown({
+      items,
+      couponCode,
+      deliveryAddress,
+      paymentMethod: paymentMethod || 'RAZORPAY',
+      isWebsiteOrder: true,
+    });
+
+    if (breakdown.serverTotal < 1) {
+      return res.status(400).json({ error: 'Order total must be at least ₹1 for online payment' });
+    }
+
+    const rzpOrder = await createRazorpayOrder({
+      amountInRupees: breakdown.serverTotal,
+      receipt: `SMOL-${Date.now()}`,
+      notes: { source: 'website' },
+    });
+
+    res.json({
+      keyId: getRazorpayKeyId(),
+      razorpayOrderId: rzpOrder.id,
+      amount: rzpOrder.amount,
+      currency: rzpOrder.currency,
+      breakdown: {
+        subtotal: breakdown.serverSubtotal,
+        discount: breakdown.serverDiscount,
+        shipping: breakdown.serverShipping,
+        total: breakdown.serverTotal,
+        courierName: breakdown.estimatedCourierName,
+      },
+    });
+  } catch (error) {
+    console.error('Razorpay create-order error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post('/api/payment/razorpay/verify-and-place', async (req, res) => {
+  try {
+    const {
+      razorpay_order_id,
+      razorpay_payment_id,
+      razorpay_signature,
+      customerName,
+      customerEmail,
+      customerPhone,
+      deliveryAddress,
+      items,
+      couponCode,
+      paymentMethod,
+    } = req.body || {};
+
+    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+      return res.status(400).json({ error: 'Missing Razorpay payment verification fields' });
+    }
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ error: 'Order must contain at least one item' });
+    }
+
+    const isValid = verifyRazorpaySignature({
+      razorpay_order_id,
+      razorpay_payment_id,
+      razorpay_signature,
+    });
+    if (!isValid) {
+      return res.status(400).json({ error: 'Payment verification failed: invalid Razorpay signature' });
+    }
+
+    const breakdown = await computeOrderBreakdown({
+      items,
+      couponCode,
+      deliveryAddress,
+      paymentMethod: paymentMethod || 'RAZORPAY',
+      isWebsiteOrder: true,
+    });
+
+    const savedOrder = await saveOrderToDb({
+      customerName,
+      customerEmail,
+      customerPhone,
+      deliveryAddress,
+      paymentMethod: paymentMethod || 'RAZORPAY',
+      normalizedSource: 'website',
+      paymentStatus: 'Paid',
+      razorpayOrderId: razorpay_order_id,
+      razorpayPaymentId: razorpay_payment_id,
+      razorpaySignature: razorpay_signature,
+      breakdown,
+    });
+
+    res.status(201).json(savedOrder);
+  } catch (error) {
+    console.error('Razorpay verify-and-place error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
 app.post('/api/orders', async (req, res) => {
   try {
     const {
@@ -647,158 +951,36 @@ app.post('/api/orders', async (req, res) => {
         : 'website';
     const isWebsiteOrder = normalizedSource === 'website';
 
-    // Recalculate subtotal from authoritative database prices & load packed dimensions
-    let serverSubtotal = 0;
-    const verifiedItems = [];
-    const packedItems = [];
-    for (const it of items) {
-      const qty = Math.max(1, parseInt(it.quantity || 1, 10));
-      const prodId = it.product?.id || it.id;
-      const dbProd = prodId
-        ? await get(
-            'SELECT id, name, price, weight_kg, length_cm, breadth_cm, height_cm FROM products WHERE id = ?',
-            [prodId]
-          )
-        : null;
-      const unitPrice = dbProd ? Number(dbProd.price) : Math.max(0, Number(it.price || it.product?.price || 0));
-      serverSubtotal += Math.round(unitPrice) * qty;
-      verifiedItems.push({
-        id: prodId || null,
-        name: dbProd ? dbProd.name : (it.name || it.product?.name || 'Jewellery Item'),
-        price: Math.round(unitPrice),
-        size: it.size || null,
-        quantity: qty,
-      });
-      packedItems.push({
-        quantity: qty,
-        weight_kg: dbProd?.weight_kg ?? 0.15,
-        length_cm: dbProd?.length_cm ?? 12,
-        breadth_cm: dbProd?.breadth_cm ?? 10,
-        height_cm: dbProd?.height_cm ?? 5,
-      });
-    }
-
-    // Validate coupon against coupons table (never force a discount)
-    let serverDiscount = 0;
-    if (couponCode && String(couponCode).trim()) {
-      const cleanCode = String(couponCode).trim().toUpperCase();
-      const coupon = await get('SELECT * FROM coupons WHERE UPPER(code) = ? AND is_active = 1', [cleanCode]);
-      if (coupon && serverSubtotal >= Number(coupon.min_order || 0)) {
-        serverDiscount =
-          coupon.discount_type === 'percent'
-            ? Math.min(serverSubtotal, Math.round((serverSubtotal * Number(coupon.discount_value)) / 100))
-            : Math.min(serverSubtotal, Math.round(Number(coupon.discount_value)));
-      }
-    }
-
-    // Shipping: ONLY for website orders; WhatsApp / offline orders never use Shiprocket or deduct shipping
-    const packageDimensions = calculatePackedPackage(packedItems);
-    let serverShipping = 0;
-    let estimatedCourierName = null;
-
-    const pickupOverride = isWebsiteOrder ? await getActivePickupSetting() : null;
-    if (isWebsiteOrder) {
-      const thresholdRow = await get("SELECT value FROM store_settings WHERE `key` = 'free_shipping_threshold'");
-      const freeThreshold = parseFloat(thresholdRow?.value || '1000');
-      if (serverSubtotal > 0 && serverSubtotal < freeThreshold) {
-        const pin = String(deliveryAddress?.pincode || '').replace(/\D/g, '');
-        if (pin.length === 6 && isShiprocketConfigured()) {
-          try {
-            const est = await estimateShippingRate({
-              deliveryPincode: pin,
-              ...packageDimensions,
-              cod: String(paymentMethod || '').toUpperCase() === 'COD',
-              pickupLocationOverride: pickupOverride,
-            });
-            serverShipping = est.rate;
-            estimatedCourierName = est.courierName;
-          } catch (err) {
-            console.warn('Shiprocket rate fallback to 99:', err.message);
-            serverShipping = 99;
-          }
-        } else {
-          serverShipping = 99;
-        }
-      }
-    }
-
-    const serverTotal = Math.max(0, serverSubtotal - serverDiscount + serverShipping);
-
-    const orderId = 'SMOL-' + Math.floor(1000 + Math.random() * 9000);
-    const createdAt = new Date().toISOString().slice(0, 19).replace('T', ' ');
-
-    let shiprocketOrderId = null;
-    let shiprocketShipmentId = null;
-
-    // Create Shiprocket order ONLY for website orders
-    if (isWebsiteOrder && isShiprocketConfigured()) {
-      try {
-        const srResult = await createShiprocketAdhocOrder({
-          orderId,
-          orderDate: createdAt,
-          customerName: customerName || 'Guest Customer',
-          customerEmail: customerEmail || 'customer@smolshop.in',
-          customerPhone: customerPhone || '9603563863',
-          deliveryAddress: deliveryAddress || {},
-          items: verifiedItems,
-          paymentMethod: paymentMethod || 'UPI',
-          subtotal: serverSubtotal,
-          discount: serverDiscount,
-          shipping: serverShipping,
-          packageDimensions,
-          pickupLocationOverride: pickupOverride,
-        });
-        shiprocketOrderId = srResult.shiprocketOrderId;
-        shiprocketShipmentId = srResult.shiprocketShipmentId;
-      } catch (srErr) {
-        console.error('Shiprocket create order error (order still saved):', srErr.message);
-      }
-    }
-
-    await run(
-      `INSERT INTO orders (
-        id, customer_name, customer_email, customer_phone, delivery_address,
-        items, subtotal, discount, shipping, total, payment_method, status,
-        order_source, shiprocket_order_id, shiprocket_shipment_id, shiprocket_courier, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Confirmed', ?, ?, ?, ?, ?)`,
-      [
-        orderId,
-        customerName || 'Guest Customer',
-        customerEmail || 'customer@smolshop.in',
-        customerPhone || '9603563863',
-        JSON.stringify(deliveryAddress || {}),
-        JSON.stringify(verifiedItems),
-        serverSubtotal,
-        serverDiscount,
-        serverShipping,
-        serverTotal,
-        paymentMethod || 'UPI',
-        normalizedSource,
-        shiprocketOrderId,
-        shiprocketShipmentId,
-        estimatedCourierName,
-        createdAt,
-      ]
-    );
-
-    // Deduct inventory
-    for (const it of verifiedItems) {
-      if (it.id) {
-        await run(
-          `UPDATE products
-           SET stock_quantity = CASE WHEN stock_quantity > ? THEN stock_quantity - ? ELSE 0 END
-           WHERE id = ?`,
-          [it.quantity, it.quantity, it.id]
-        );
-      }
-    }
-
-    const created = await get('SELECT * FROM orders WHERE id = ?', [orderId]);
-    res.status(201).json({
-      ...created,
-      deliveryAddress: JSON.parse(created.delivery_address),
-      items: JSON.parse(created.items),
+    const breakdown = await computeOrderBreakdown({
+      items,
+      couponCode,
+      deliveryAddress,
+      paymentMethod,
+      isWebsiteOrder,
     });
+
+    const upperMethod = String(paymentMethod || '').toUpperCase();
+    const paymentStatus =
+      normalizedSource === 'whatsapp'
+        ? 'WhatsApp'
+        : normalizedSource === 'offline'
+        ? 'Offline'
+        : upperMethod === 'COD'
+        ? 'COD'
+        : 'Pending';
+
+    const savedOrder = await saveOrderToDb({
+      customerName,
+      customerEmail,
+      customerPhone,
+      deliveryAddress,
+      paymentMethod,
+      normalizedSource,
+      paymentStatus,
+      breakdown,
+    });
+
+    res.status(201).json(savedOrder);
   } catch (error) {
     console.error('Create order error:', error);
     res.status(500).json({ error: error.message });

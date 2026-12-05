@@ -322,6 +322,12 @@ export function ShopProvider({ children }) {
     showToast('Coupon removed');
   };
 
+  const finalizeExternalOrder = async () => {
+    setCart([]);
+    setAppliedCoupon(null);
+    await loadDatabaseData();
+  };
+
   return (
     <ShopContext.Provider
       value={{
@@ -350,6 +356,7 @@ export function ShopProvider({ children }) {
         applyCouponCode,
         removeCoupon,
         placeOrder,
+        finalizeExternalOrder,
         selectedAddressId,
         setSelectedAddressId,
         userAddresses,

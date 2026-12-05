@@ -24,6 +24,7 @@ export default function CheckoutView() {
     setCurrentView,
     showToast,
     placeOrder,
+    finalizeExternalOrder,
   } = useShop();
 
   const initialAddr =
@@ -121,25 +122,133 @@ export default function CheckoutView() {
       return;
     }
 
-    setIsProcessingPayment(true);
-    const saved = await placeOrder({
-      customerName: `${firstName} ${lastName}`.trim(),
-      customerEmail: email,
-      customerPhone: mobile,
-      deliveryAddress: {
-        line1: address,
-        city,
-        state: stateName || 'Telangana',
-        pincode,
-      },
-      paymentMethod: selectedPaymentMethod.toUpperCase(),
-      orderSource: 'website',
-    });
+    const fullName = `${firstName} ${lastName}`.trim();
+    const deliveryAddr = {
+      line1: address,
+      city,
+      state: stateName || 'Telangana',
+      pincode,
+    };
 
-    setIsProcessingPayment(false);
-    if (saved) {
-      setConfirmedOrder(saved);
-      setIsOrderPlaced(true);
+    // COD flow skips Razorpay modal and records website COD order directly
+    if (selectedPaymentMethod === 'cod') {
+      setIsProcessingPayment(true);
+      const saved = await placeOrder({
+        customerName: fullName,
+        customerEmail: email,
+        customerPhone: mobile,
+        deliveryAddress: deliveryAddr,
+        paymentMethod: 'COD',
+        orderSource: 'website',
+      });
+      setIsProcessingPayment(false);
+      if (saved) {
+        setConfirmedOrder(saved);
+        setIsOrderPlaced(true);
+      }
+      return;
+    }
+
+    // Online prepaid (UPI / Card / NetBanking) -> Razorpay Checkout
+    if (typeof window.Razorpay !== 'function') {
+      showToast('Payment gateway is loading — please try again in a moment.');
+      return;
+    }
+
+    setIsProcessingPayment(true);
+    try {
+      const activeCouponCode =
+        appliedCoupon && cartCalculations.discount > 0 ? appliedCoupon.code : null;
+      const itemsPayload = cart.map((i) => ({
+        id: i.product.id,
+        name: i.product.name,
+        price: Math.round(Number(i.product.price)),
+        size: i.size,
+        quantity: Number(i.quantity || 1),
+      }));
+
+      const createRes = await fetch('/api/payment/razorpay/create-order', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          items: itemsPayload,
+          couponCode: activeCouponCode,
+          deliveryAddress: deliveryAddr,
+          paymentMethod: selectedPaymentMethod.toUpperCase(),
+        }),
+      });
+      const orderData = await createRes.json();
+      if (!createRes.ok || !orderData.razorpayOrderId) {
+        throw new Error(orderData.error || 'Could not initiate Razorpay order');
+      }
+
+      const rzp = new window.Razorpay({
+        key: orderData.keyId,
+        amount: orderData.amount,
+        currency: orderData.currency || 'INR',
+        name: 'SMOL — Beauty Beyond Trends',
+        description: 'Fine Jewellery Order',
+        order_id: orderData.razorpayOrderId,
+        prefill: {
+          name: fullName,
+          email,
+          contact: mobile.replace(/\D/g, '').slice(-10),
+        },
+        notes: {
+          address: `${address}, ${city}, ${pincode}`,
+        },
+        theme: {
+          color: '#78182E',
+        },
+        modal: {
+          ondismiss: () => {
+            setIsProcessingPayment(false);
+            showToast('Payment cancelled');
+          },
+        },
+        handler: async (rzpResponse) => {
+          try {
+            const verifyRes = await fetch('/api/payment/razorpay/verify-and-place', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                razorpay_order_id: rzpResponse.razorpay_order_id,
+                razorpay_payment_id: rzpResponse.razorpay_payment_id,
+                razorpay_signature: rzpResponse.razorpay_signature,
+                customerName: fullName,
+                customerEmail: email,
+                customerPhone: mobile,
+                deliveryAddress: deliveryAddr,
+                items: itemsPayload,
+                couponCode: activeCouponCode,
+                paymentMethod: `${selectedPaymentMethod.toUpperCase()} (Razorpay)`,
+              }),
+            });
+            const savedOrder = await verifyRes.json();
+            if (!verifyRes.ok) {
+              throw new Error(savedOrder.error || 'Payment signature verification failed');
+            }
+            await finalizeExternalOrder();
+            setConfirmedOrder(savedOrder);
+            setIsOrderPlaced(true);
+            showToast('Payment successful! Order confirmed.');
+          } catch (verErr) {
+            showToast(verErr.message || 'Payment verification failed');
+          } finally {
+            setIsProcessingPayment(false);
+          }
+        },
+      });
+
+      rzp.on('payment.failed', (failResp) => {
+        setIsProcessingPayment(false);
+        showToast(failResp?.error?.description || 'Payment failed. Please try again.');
+      });
+
+      rzp.open();
+    } catch (err) {
+      setIsProcessingPayment(false);
+      showToast(err.message || 'Could not start Razorpay checkout');
     }
   };
 
@@ -193,8 +302,26 @@ export default function CheckoutView() {
           </div>
           <div className="flex justify-between text-xs text-rustic">
             <span>Payment Method</span>
-            <span className="font-medium text-stone-charcoal uppercase">{selectedPaymentMethod}</span>
+            <span className="font-medium text-stone-charcoal uppercase">
+              {confirmedOrder?.payment_method || selectedPaymentMethod}
+            </span>
           </div>
+          {confirmedOrder?.payment_status && (
+            <div className="flex justify-between text-xs text-rustic">
+              <span>Payment Status</span>
+              <span className="font-semibold text-burgundy">
+                {confirmedOrder.payment_status}
+              </span>
+            </div>
+          )}
+          {confirmedOrder?.razorpay_payment_id && (
+            <div className="flex justify-between text-xs text-rustic">
+              <span>Razorpay Payment ID</span>
+              <span className="font-mono text-[11px] text-stone-charcoal">
+                {confirmedOrder.razorpay_payment_id}
+              </span>
+            </div>
+          )}
           <div className="flex justify-between text-sm border-t border-warm-cream pt-3 font-serif text-stone-charcoal">
             <span>Amount Paid</span>
             <span>₹{Number(confirmedOrder?.total || 0).toLocaleString('en-IN')}</span>

@@ -1540,9 +1540,23 @@ export default function AdminView() {
                               ? 'Offline Order (No Shiprocket)'
                               : 'Website Order • Shiprocket'}
                           </span>
+                          {order.payment_status && (
+                            <span
+                              className={`text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full ${
+                                order.payment_status === 'Paid'
+                                  ? 'bg-green-100 text-green-700'
+                                  : 'bg-amber-50 text-amber-800'
+                              }`}
+                            >
+                              {order.payment_status}
+                            </span>
+                          )}
                         </div>
                         <span className="text-xs text-rustic block mt-0.5">
                           Placed on {order.created_at?.slice(0, 16)} • Payment: {order.payment_method}
+                          {order.razorpay_payment_id && (
+                            <> • Razorpay ID: {order.razorpay_payment_id}</>
+                          )}
                           {order.shiprocket_order_id && (
                             <> • Shiprocket Order #{order.shiprocket_order_id}</>
                           )}

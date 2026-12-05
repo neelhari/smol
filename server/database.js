@@ -97,6 +97,10 @@ export async function initDatabase() {
           shiprocket_shipment_id VARCHAR(100),
           shiprocket_awb VARCHAR(100),
           shiprocket_courier VARCHAR(191),
+          payment_status VARCHAR(50) DEFAULT 'Pending',
+          razorpay_order_id VARCHAR(100),
+          razorpay_payment_id VARCHAR(100),
+          razorpay_signature VARCHAR(255),
           created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         );
       `);
@@ -141,6 +145,10 @@ export async function initDatabase() {
         "ALTER TABLE orders ADD COLUMN shiprocket_shipment_id VARCHAR(100)",
         "ALTER TABLE orders ADD COLUMN shiprocket_awb VARCHAR(100)",
         "ALTER TABLE orders ADD COLUMN shiprocket_courier VARCHAR(191)",
+        "ALTER TABLE orders ADD COLUMN payment_status VARCHAR(50) DEFAULT 'Pending'",
+        "ALTER TABLE orders ADD COLUMN razorpay_order_id VARCHAR(100)",
+        "ALTER TABLE orders ADD COLUMN razorpay_payment_id VARCHAR(100)",
+        "ALTER TABLE orders ADD COLUMN razorpay_signature VARCHAR(255)",
       ];
       for (const sql of mysqlMigrations) {
         try {
@@ -226,6 +234,10 @@ export async function initDatabase() {
           shiprocket_shipment_id TEXT,
           shiprocket_awb TEXT,
           shiprocket_courier TEXT,
+          payment_status TEXT DEFAULT 'Pending',
+          razorpay_order_id TEXT,
+          razorpay_payment_id TEXT,
+          razorpay_signature TEXT,
           created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         );
 
@@ -264,6 +276,10 @@ export async function initDatabase() {
         "ALTER TABLE orders ADD COLUMN shiprocket_shipment_id TEXT",
         "ALTER TABLE orders ADD COLUMN shiprocket_awb TEXT",
         "ALTER TABLE orders ADD COLUMN shiprocket_courier TEXT",
+        "ALTER TABLE orders ADD COLUMN payment_status TEXT DEFAULT 'Pending'",
+        "ALTER TABLE orders ADD COLUMN razorpay_order_id TEXT",
+        "ALTER TABLE orders ADD COLUMN razorpay_payment_id TEXT",
+        "ALTER TABLE orders ADD COLUMN razorpay_signature TEXT",
       ];
       for (const sql of sqliteMigrations) {
         try {
