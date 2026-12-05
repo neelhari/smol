@@ -527,7 +527,122 @@ export default function HomeView() {
             </div>
           );
         })()}
+      </section>
 
+      {/* 4B. THE SMOL PROMISE — 3-PILLAR QUALITY & ANTI-TARNISH STORY */}
+      <section className="px-3 sm:px-6 max-w-7xl mx-auto py-2 sm:py-4">
+        <div className="text-center max-w-2xl mx-auto">
+          <span className="text-[10px] sm:text-[11px] uppercase tracking-[0.26em] font-medium text-[#A4885F] block mb-2">
+            WHAT WE STAND FOR
+          </span>
+          <h2 className="font-serif text-3xl sm:text-5xl font-normal text-[#78182E] tracking-tight leading-none">
+            The SMOL promise
+          </h2>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6 mt-7 sm:mt-10">
+          {[
+            {
+              step: '01 — 316L STAINLESS STEEL',
+              title: 'Quality in every little detail.',
+              body: 'Thoughtfully selected 316L stainless-steel jewellery, made for everyday wear.',
+              medallionBg: 'bg-[#F4EAE6]',
+              icon: (
+                <svg viewBox="0 0 40 40" className="w-8 h-8" fill="none" aria-hidden="true">
+                  <circle cx="20" cy="23.5" r="9" stroke="#9F7842" strokeWidth="1.6" />
+                  <path
+                    d="M16.2 14.5L20 10L23.8 14.5L20 17.5L16.2 14.5Z"
+                    stroke="#78182E"
+                    strokeWidth="1.5"
+                    strokeLinejoin="round"
+                    fill="#FFFBF7"
+                  />
+                  <path d="M17.5 14.5H22.5" stroke="#9F7842" strokeWidth="1.2" />
+                </svg>
+              ),
+            },
+            {
+              step: '02 — ANTI-TARNISH',
+              title: 'Beauty that stays.',
+              body: 'Made to retain its beautiful finish, so you can keep reaching for your favourite pieces.',
+              medallionBg: 'bg-[#EDE2D3]',
+              icon: (
+                <svg viewBox="0 0 40 40" className="w-8 h-8" fill="none" aria-hidden="true">
+                  <path
+                    d="M13 13H27L31.5 19L20 30L8.5 19L13 13Z"
+                    stroke="#9F7842"
+                    strokeWidth="1.55"
+                    strokeLinejoin="round"
+                  />
+                  <path d="M8.5 19H31.5" stroke="#9F7842" strokeWidth="1.3" />
+                  <path
+                    d="M15.5 13L17.5 19L20 30L22.5 19L24.5 13"
+                    stroke="#9F7842"
+                    strokeWidth="1.25"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M31 9V12M29.5 10.5H32.5"
+                    stroke="#78182E"
+                    strokeWidth="1.4"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M9 10V12.5M7.75 11.25H10.25"
+                    stroke="#78182E"
+                    strokeWidth="1.3"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              ),
+            },
+            {
+              step: '03 — WATERPROOF & EVERYDAY READY',
+              title: 'Made for your every day.',
+              body: 'From morning routines to evening plans, jewellery that fits effortlessly into your lifestyle.',
+              medallionBg: 'bg-[#F3E8E8]',
+              icon: (
+                <svg viewBox="0 0 40 40" className="w-8 h-8" fill="none" aria-hidden="true">
+                  <path
+                    d="M20 8.5C20 8.5 11.5 18.2 11.5 24C11.5 28.7 15.3 32 20 32C24.7 32 28.5 28.7 28.5 24C28.5 18.2 20 8.5 20 8.5Z"
+                    fill="#78182E"
+                  />
+                  <path
+                    d="M16 23.8C16 26.2 17.5 28.1 19.8 28.6"
+                    stroke="#D4AF7A"
+                    strokeWidth="1.7"
+                    strokeLinecap="round"
+                  />
+                  <circle cx="24" cy="18.5" r="1.15" fill="#D4AF7A" />
+                </svg>
+              ),
+            },
+          ].map((pillar) => (
+            <div
+              key={pillar.step}
+              className="bg-white border border-[#EEEAE4] hover:border-[#D4AF7A]/70 px-6 py-8 sm:px-8 sm:py-10 text-center transition-all duration-300 hover:shadow-[0_10px_30px_-10px_rgba(120,24,46,0.12)] flex flex-col items-center"
+            >
+              <div
+                className={`w-16 h-20 sm:w-20 sm:h-24 rounded-full ${pillar.medallionBg} mx-auto mb-5 flex items-center justify-center`}
+              >
+                {pillar.icon}
+              </div>
+              <span className="text-[10px] uppercase tracking-[0.2em] font-semibold text-[#78182E] mb-2">
+                {pillar.step}
+              </span>
+              <h3 className="font-serif text-xl sm:text-2xl font-normal text-[#1D1B1A] tracking-tight mb-2.5">
+                {pillar.title}
+              </h3>
+              <p className="text-xs sm:text-[13px] leading-relaxed text-[#6E645F] max-w-[260px] mx-auto">
+                {pillar.body}
+              </p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 4C. LATEST PIECES (PRODUCTS AFTER THE SMOL PROMISE) */}
+      <section className="px-3 sm:px-6 max-w-7xl mx-auto space-y-4">
         {/* Heading Above New Arrivals Products */}
         <div className="flex items-end justify-between px-1 pt-4 sm:pt-6">
           <div>
