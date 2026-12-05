@@ -761,6 +761,215 @@ export default function HomeView() {
         </section>
       )}
 
+      {/* 6A. OUR STORY — CREATIVE 4-CHAPTER EDITORIAL SPREAD (Below Featured Spotlight) */}
+      <section className="w-full bg-[#FAF5EE] border-y border-[#EADFCF] py-10 sm:py-16">
+        <div className="px-3 sm:px-6 max-w-6xl mx-auto space-y-7 sm:space-y-10">
+          {/* Editorial Header */}
+          <div className="text-center space-y-3">
+            <div className="flex items-center justify-center gap-3">
+              <span className="h-px w-8 bg-[#D4AF7A]/70" />
+              <span className="text-[10px] sm:text-[11px] uppercase tracking-[0.26em] font-medium text-[#A4885F]">
+                OUR STORY
+              </span>
+              <span className="h-px w-8 bg-[#D4AF7A]/70" />
+            </div>
+            <h2 className="font-serif text-3xl sm:text-5xl font-normal text-[#1D1B1A] tracking-tight leading-none">
+              The Story of <span className="italic text-[#78182E]">SMOL</span>
+            </h2>
+            <div className="hidden sm:flex flex-wrap items-center justify-center gap-2 pt-1">
+              {[
+                '01 What is SMOL',
+                '02 Why We Started',
+                '03 What Makes Us SMOL',
+                "04 Founder's Note",
+              ].map((chapter) => (
+                <span
+                  key={chapter}
+                  className="px-3 py-1 rounded-full bg-white/80 border border-[#E5D6C3] text-[10px] uppercase tracking-[0.16em] text-[#6E5B52]"
+                >
+                  {chapter}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          {/* Creative Asymmetric 2x2 Editorial Storyboard */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
+            {/* 01 — WHAT IS SMOL? */}
+            <article className="bg-white border border-[#EADFCF] rounded-2xl p-6 sm:p-8 relative overflow-hidden flex flex-col justify-between shadow-[0_6px_24px_-12px_rgba(120,24,46,0.12)]">
+              <span
+                aria-hidden="true"
+                className="absolute -top-3 right-5 font-serif text-7xl sm:text-8xl text-[#78182E]/[0.06] select-none pointer-events-none"
+              >
+                01
+              </span>
+              <div>
+                <div className="flex items-start justify-between gap-4 relative z-10">
+                  <span className="text-[10px] uppercase tracking-[0.22em] font-semibold text-[#78182E] pt-1">
+                    01 — WHAT IS SMOL?
+                  </span>
+                  {(categories[0]?.image || products[0]?.images?.[0]) && (
+                    <div className="w-14 h-16 rounded-t-full rounded-b-lg overflow-hidden border border-[#D4AF7A]/60 shrink-0 bg-[#FAF9F7] shadow-xs">
+                      <img
+                        src={categories[0]?.image || products[0]?.images?.[0]}
+                        alt="SMOL fine everyday jewellery"
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                  )}
+                </div>
+                <h3 className="font-serif text-xl sm:text-2xl text-[#1D1B1A] leading-snug tracking-tight mt-3 mb-3">
+                  A LITTLE MORE THAN JUST JEWELLERY.
+                </h3>
+                <div className="space-y-2.5 text-xs sm:text-[13px] leading-relaxed text-[#5C514B]">
+                  <p>
+                    SMOL is for the girls who love the little details. The ones who believe a simple
+                    piece of jewellery can make an ordinary day feel special.
+                  </p>
+                  <p>
+                    We bring together everyday style, thoughtful choices and pieces you&apos;ll love
+                    wearing again and again.
+                  </p>
+                </div>
+              </div>
+            </article>
+
+            {/* 02 — WHY WE STARTED */}
+            <article className="bg-[#F4EAE0] border border-[#E5D4C3] rounded-2xl p-6 sm:p-8 relative overflow-hidden flex flex-col justify-between">
+              <span
+                aria-hidden="true"
+                className="absolute -top-3 right-5 font-serif text-7xl sm:text-8xl text-[#78182E]/[0.07] select-none pointer-events-none"
+              >
+                02
+              </span>
+              <div>
+                <div className="flex items-center justify-between gap-4 relative z-10">
+                  <span className="text-[10px] uppercase tracking-[0.22em] font-semibold text-[#78182E]">
+                    02 — WHY WE STARTED
+                  </span>
+                  <div className="w-9 h-9 rounded-full bg-white/80 border border-[#D4AF7A]/50 flex items-center justify-center shrink-0">
+                    <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" aria-hidden="true">
+                      <path
+                        d="M12 20.5C12 20.5 4.5 15.6 4.5 9.8C4.5 7.4 6.4 5.5 8.8 5.5C10.2 5.5 11.4 6.2 12 7.2C12.6 6.2 13.8 5.5 15.2 5.5C17.6 5.5 19.5 7.4 19.5 9.8C19.5 15.6 12 20.5 12 20.5Z"
+                        stroke="#78182E"
+                        strokeWidth="1.5"
+                        strokeLinejoin="round"
+                      />
+                      <path d="M12 2.5V4M18 4L16.8 5.2" stroke="#9F7842" strokeWidth="1.3" strokeLinecap="round" />
+                    </svg>
+                  </div>
+                </div>
+                <h3 className="font-serif text-xl sm:text-2xl text-[#1D1B1A] leading-snug tracking-tight mt-4 mb-3">
+                  BECAUSE WE BELIEVED THERE COULD BE BETTER.
+                </h3>
+                <div className="space-y-3 text-xs sm:text-[13px] leading-relaxed text-[#5C514B]">
+                  <p>
+                    We&apos;ve all been there. Falling in love with a piece of jewellery, only to think
+                    twice about its price or wonder how long it would actually last.
+                  </p>
+                  <p className="border-l-2 border-[#78182E] pl-3.5 py-0.5 font-serif italic text-base sm:text-lg text-[#78182E]">
+                    We wanted to change that little experience.
+                  </p>
+                  <p>
+                    SMOL began with a simple wish: to make finding jewellery you love feel easier,
+                    happier and more worthwhile.
+                  </p>
+                </div>
+              </div>
+            </article>
+
+            {/* 03 — WHAT MAKES US SMOL? */}
+            <article className="bg-white border border-[#EADFCF] rounded-2xl p-6 sm:p-8 relative overflow-hidden flex flex-col justify-between shadow-[0_6px_24px_-12px_rgba(120,24,46,0.12)]">
+              <span
+                aria-hidden="true"
+                className="absolute -top-3 right-5 font-serif text-7xl sm:text-8xl text-[#78182E]/[0.06] select-none pointer-events-none"
+              >
+                03
+              </span>
+              <div>
+                <div className="flex items-start justify-between gap-4 relative z-10">
+                  <span className="text-[10px] uppercase tracking-[0.22em] font-semibold text-[#78182E] pt-1">
+                    03 — WHAT MAKES US SMOL?
+                  </span>
+                  {(categories[2]?.image || products[1]?.images?.[0]) && (
+                    <div className="w-14 h-16 rounded-t-full rounded-b-lg overflow-hidden border border-[#D4AF7A]/60 shrink-0 bg-[#FAF9F7] shadow-xs">
+                      <img
+                        src={categories[2]?.image || products[1]?.images?.[0]}
+                        alt="Thoughtfully selected SMOL pieces"
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                  )}
+                </div>
+                <h3 className="font-serif text-xl sm:text-2xl text-[#1D1B1A] leading-snug tracking-tight mt-3 mb-3">
+                  LESS COMPROMISE. MORE LOVE.
+                </h3>
+                <div className="space-y-2.5 text-xs sm:text-[13px] leading-relaxed text-[#5C514B]">
+                  <p>We believe jewellery should be more than just pretty.</p>
+                  <p>
+                    It&apos;s about thoughtful selections, everyday versatility, lasting quality and
+                    prices that feel right.
+                  </p>
+                  <p>No unnecessary extravagance. Just beautiful pieces chosen with you in mind.</p>
+                </div>
+              </div>
+              <div className="mt-4 pt-4 border-t border-[#F0E6D8] flex flex-wrap gap-2">
+                {['Thoughtful Selections', 'Everyday Versatility', 'Lasting Quality'].map((tag) => (
+                  <span
+                    key={tag}
+                    className="px-2.5 py-1 rounded-full bg-[#FAF5EE] border border-[#E5D6C3] text-[10px] font-medium tracking-wide text-[#78182E]"
+                  >
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            </article>
+
+            {/* 04 — THE GIRL BEHIND THE DREAM (Signature Keepsake Note) */}
+            <article className="bg-[#4A0C1D] text-[#FAF5EE] border border-[#D4AF7A]/50 rounded-2xl p-6 sm:p-8 relative overflow-hidden flex flex-col justify-between shadow-[0_14px_34px_-12px_rgba(74,12,29,0.45)]">
+              <div
+                aria-hidden="true"
+                className="absolute -bottom-16 -right-16 w-48 h-48 rounded-full bg-[#D4AF7A]/15 blur-2xl pointer-events-none"
+              />
+              <span
+                aria-hidden="true"
+                className="absolute -top-3 right-5 font-serif text-7xl sm:text-8xl text-[#D4AF7A]/10 select-none pointer-events-none"
+              >
+                04
+              </span>
+              <div className="relative z-10">
+                <span className="text-[10px] uppercase tracking-[0.22em] font-semibold text-[#D4AF7A] block">
+                  04 — THE GIRL BEHIND THE DREAM
+                </span>
+                <h3 className="font-serif text-xl sm:text-2xl text-[#FAF5EE] leading-snug tracking-tight mt-3 mb-3">
+                  STARTED WITH A LITTLE FRUSTRATION. GROWN WITH A LOT OF LOVE.
+                </h3>
+                <div className="space-y-2.5 text-xs sm:text-[13px] leading-relaxed text-[#F7EDE2]/85">
+                  <p>
+                    SMOL began with one girl&apos;s wish to find beautiful jewellery without constantly
+                    worrying about the price or how long it would last.
+                  </p>
+                  <p>What started as a personal thought slowly became a dream worth building.</p>
+                  <p>Every little detail, every choice and every order carries a part of that dream.</p>
+                  <p>Thank you for being here and growing with us.</p>
+                </div>
+              </div>
+              <div className="relative z-10 mt-5 pt-4 border-t border-[#D4AF7A]/30 flex items-end justify-between">
+                <div>
+                  <span className="text-xs text-[#E5C99C]/85 italic font-serif block">With love,</span>
+                  <span className="font-serif text-lg sm:text-xl text-[#E5C99C] tracking-wide">
+                    The Founder, SMOL ♡
+                  </span>
+                </div>
+                <span className="text-[10px] uppercase tracking-[0.2em] text-[#D4AF7A]/70">
+                  Hyderabad
+                </span>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
       {/* 6B. OUR FAVORITE DESIGNS — 3D STACKED COVERFLOW CAROUSEL */}
       {favoriteDesignsList.length > 0 && (
         <section className="px-3 sm:px-6 max-w-7xl mx-auto space-y-5 sm:space-y-7 overflow-hidden">
