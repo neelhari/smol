@@ -120,6 +120,16 @@ export async function initDatabase() {
         );
       `);
 
+      await mysqlPool.query(`
+        CREATE TABLE IF NOT EXISTS media_files (
+          id VARCHAR(191) PRIMARY KEY,
+          filename VARCHAR(255) NOT NULL,
+          mimetype VARCHAR(100) NOT NULL,
+          data LONGBLOB NOT NULL,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+      `);
+
       // Safe migrations for existing MySQL tables
       const mysqlMigrations = [
         "ALTER TABLE products ADD COLUMN weight_kg DOUBLE DEFAULT 0.15",
@@ -231,6 +241,14 @@ export async function initDatabase() {
           discount_value REAL NOT NULL,
           min_order REAL DEFAULT 0,
           is_active INTEGER DEFAULT 1,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE TABLE IF NOT EXISTS media_files (
+          id TEXT PRIMARY KEY,
+          filename TEXT NOT NULL,
+          mimetype TEXT NOT NULL,
+          data BLOB NOT NULL,
           created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         );
       `);
@@ -489,7 +507,7 @@ export async function seedDatabaseIfEmpty() {
       { id: 'hero-2', type: 'hero', title: 'The Solitaire Edition.', subtitle: 'Brilliant stones crafted with 18K gold luster.', cta: 'Explore Solitaires', image: 'https://images.unsplash.com/photo-1515562141207-7a88fb7ce338?auto=format&fit=crop&w=1200&q=85', target_category: 'rings', badge: 'Solitaire Edition', sort_order: 2, is_active: 1 },
       { id: 'hero-3', type: 'hero', title: 'Timeless Heritage Edits.', subtitle: 'Modern bridal and signature festive jewellery.', cta: 'View Collections', image: 'https://images.unsplash.com/photo-1599643478518-a784e5dc4c8f?auto=format&fit=crop&w=1200&q=85', target_category: 'collections', badge: 'Festive & Bridal', sort_order: 3, is_active: 1 },
       { id: 'banner-new-arrivals', type: 'new_arrivals', title: 'New Arrivals', subtitle: 'Fresh geometric cuts and luminous solitaires designed to be worn on repeat.', cta: 'Explore Now', image: '/assets/products/banner-new-arrivals.jpg', target_category: 'rings', badge: 'Just Dropped', sort_order: 1, is_active: 1 },
-      { id: 'banner-timeless', type: 'timeless', title: 'Timeless Gold Brilliance', subtitle: 'Classic craftsmanship re-imagined for effortless everyday grace.', cta: 'Explore Edit', image: '/assets/banner-timeless-retina.jpg', target_category: 'collections', badge: 'Signature Collection', sort_order: 1, is_active: 1 },
+      { id: 'banner-timeless', type: 'timeless', title: 'Timeless Gold Brilliance', subtitle: 'Classic craftsmanship re-imagined for effortless everyday grace.', cta: 'Explore Edit', image: '/assets/banners/timeless-banner-clean.jpg', target_category: 'collections', badge: 'Signature Collection', sort_order: 1, is_active: 1 },
       { id: 'spotlight-1', type: 'spotlight', title: 'Solitaire Vault', subtitle: 'Conflict-Free Sparkle', cta: 'Shop Now', image: '/assets/products/ad-solitaires.jpg', target_category: 'rings', badge: null, sort_order: 1, is_active: 1 },
       { id: 'spotlight-2', type: 'spotlight', title: 'Everyday 18K Gold', subtitle: 'Designed to Stay', cta: 'Shop Now', image: '/assets/products/ad-everyday.jpg', target_category: 'earrings', badge: null, sort_order: 2, is_active: 1 },
       { id: 'spotlight-3', type: 'spotlight', title: 'Royal Heritage', subtitle: 'Curated Bridal Edits', cta: 'Shop Now', image: '/assets/products/ad-heritage.jpg', target_category: 'collections', badge: null, sort_order: 3, is_active: 1 },
@@ -504,12 +522,13 @@ export async function seedDatabaseIfEmpty() {
     }
 
     const defaultSettings = [
-      ['coupon_code', 'SMOL600'],
-      ['coupon_discount', '600'],
       ['free_shipping_threshold', '1000'],
       ['store_name', 'SMOL — Beauty Beyond Trends'],
-      ['support_phone', '+91 98765 43210'],
-      ['support_email', 'support@smoljewellery.com'],
+      ['support_phone', '+91 96035 63863'],
+      ['support_email', 'bhargavishetty2406@gmail.com'],
+      ['store_address', 'Shathavahana Nagar, Road No. 4, Plot No. 76, H.No. 3-2-103, LB Nagar, Hyderabad, Telangana – 500074'],
+      ['heading_spotlights_title', 'SMOL Designs'],
+      ['heading_spotlights_eyebrow', 'A companion for every occasion'],
     ];
 
     for (const [k, v] of defaultSettings) {

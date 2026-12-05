@@ -29,7 +29,6 @@ import {
   CATEGORIES,
   INITIAL_BANNERS,
   INITIAL_SETTINGS,
-  MOCK_USER,
 } from '../data/mockData';
 
 const BANNER_GROUPS = [
@@ -62,13 +61,20 @@ export default function AdminView() {
   const [banners, setBanners] = useState(INITIAL_BANNERS);
   const [products, setProducts] = useState(PRODUCTS);
   const [coupons, setCoupons] = useState([]);
-  const [orders, setOrders] = useState(MOCK_USER.orders);
+  const [orders, setOrders] = useState([]);
   const [categories, setCategories] = useState(CATEGORIES);
   const [settings, setSettings] = useState(INITIAL_SETTINGS);
 
   // Modals & Edit states
   const [editingBanner, setEditingBanner] = useState(null);
   const [editingCategory, setEditingCategory] = useState(null);
+  const [showNewCategoryForm, setShowNewCategoryForm] = useState(false);
+  const [newCategoryForm, setNewCategoryForm] = useState({
+    name: '',
+    tagline: '',
+    description: '',
+    image: '/assets/cat-rings.jpg',
+  });
   const [editingProduct, setEditingProduct] = useState(null);
   const [editingCoupon, setEditingCoupon] = useState(null);
   const [isNewProductModalOpen, setIsNewProductModalOpen] = useState(false);
@@ -129,7 +135,7 @@ export default function AdminView() {
 
   const safeFetch = async (url, fallback) => {
     try {
-      const res = await fetch(url);
+      const res = await fetch(url, { cache: 'no-store' });
       if (!res.ok) return fallback;
       return await res.json();
     } catch {
@@ -140,7 +146,7 @@ export default function AdminView() {
   const fetchShiprocketPickups = async () => {
     setLoadingPickups(true);
     try {
-      const res = await fetch('/api/shiprocket/pickups');
+      const res = await fetch('/api/shiprocket/pickups', { cache: 'no-store' });
       const data = await res.json();
       if (res.ok && data) {
         setPickupData({
@@ -162,28 +168,28 @@ export default function AdminView() {
     try {
       const [healthRes, statsRes, bansRes, prodsRes, ordsRes, setsRes, catsRes, cpnsRes] = await Promise.all([
         safeFetch('/api/health', null),
-        safeFetch('/api/stats', {}),
-        safeFetch('/api/banners', []),
-        safeFetch('/api/products', []),
-        safeFetch('/api/orders', []),
-        safeFetch('/api/settings', {}),
-        safeFetch('/api/categories', []),
-        safeFetch('/api/coupons', []),
+        safeFetch('/api/stats', null),
+        safeFetch('/api/banners', null),
+        safeFetch('/api/products', null),
+        safeFetch('/api/orders', null),
+        safeFetch('/api/settings', null),
+        safeFetch('/api/categories', null),
+        safeFetch('/api/coupons', null),
       ]);
 
-      if (healthRes && healthRes.ok) {
+      const isLive = Boolean(healthRes && healthRes.ok);
+      if (isLive) {
         setDbMode(healthRes.db || 'sqlite');
+        if (statsRes && statsRes.totalProducts !== undefined) setStats(statsRes);
+        if (Array.isArray(bansRes)) setBanners(bansRes);
+        if (Array.isArray(prodsRes)) setProducts(prodsRes);
+        if (Array.isArray(ordsRes)) setOrders(ordsRes);
+        if (setsRes && typeof setsRes === 'object') setSettings((prev) => ({ ...prev, ...setsRes }));
+        if (Array.isArray(catsRes)) setCategories(catsRes);
+        if (Array.isArray(cpnsRes)) setCoupons(cpnsRes);
       } else {
         setDbMode('offline');
       }
-
-      if (statsRes && statsRes.totalProducts !== undefined) setStats(statsRes);
-      if (Array.isArray(bansRes) && bansRes.length > 0) setBanners(bansRes);
-      if (Array.isArray(prodsRes) && prodsRes.length > 0) setProducts(prodsRes);
-      if (Array.isArray(ordsRes) && ordsRes.length > 0) setOrders(ordsRes);
-      if (setsRes && Object.keys(setsRes).length > 0) setSettings((prev) => ({ ...prev, ...setsRes }));
-      if (Array.isArray(catsRes) && catsRes.length > 0) setCategories(catsRes);
-      if (Array.isArray(cpnsRes)) setCoupons(cpnsRes);
 
       fetchShiprocketPickups();
     } catch (err) {
@@ -280,7 +286,7 @@ export default function AdminView() {
     }
   };
 
-  // Category Update
+  // Category CRUD
   const handleSaveCategory = async (cat) => {
     try {
       const res = await fetch(`/api/categories/${cat.id}`, {
@@ -289,12 +295,45 @@ export default function AdminView() {
         body: JSON.stringify(cat),
       });
       if (!res.ok) throw new Error('Save failed');
-      showToast('Category updated!');
+      showToast('Category updated in database!');
       setEditingCategory(null);
       await fetchAllData();
       await refreshData();
     } catch {
       showToast('Error updating category');
+    }
+  };
+
+  const handleCreateCategory = async (e) => {
+    e.preventDefault();
+    try {
+      const res = await fetch('/api/categories', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newCategoryForm),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Create failed');
+      showToast(`Category "${data.name}" created!`);
+      setNewCategoryForm({ name: '', tagline: '', description: '', image: '/assets/cat-rings.jpg' });
+      setShowNewCategoryForm(false);
+      await fetchAllData();
+      await refreshData();
+    } catch (err) {
+      showToast(err.message || 'Error creating category');
+    }
+  };
+
+  const handleDeleteCategory = async (id) => {
+    if (!window.confirm('Delete this category?')) return;
+    try {
+      const res = await fetch(`/api/categories/${id}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error('Delete failed');
+      showToast('Category deleted');
+      await fetchAllData();
+      await refreshData();
+    } catch {
+      showToast('Error deleting category');
     }
   };
 
@@ -304,6 +343,12 @@ export default function AdminView() {
       const price = parseFloat(product.price);
       const orig = parseFloat(product.originalPrice || product.original_price || price);
       const discountPercent = orig > price ? Math.round(((orig - price) / orig) * 100) : 0;
+      const sizesArr =
+        typeof product.sizesInput === 'string'
+          ? product.sizesInput.split(',').map((s) => s.trim()).filter(Boolean)
+          : Array.isArray(product.sizes)
+          ? product.sizes
+          : [];
 
       const res = await fetch(`/api/products/${product.id}`, {
         method: 'PUT',
@@ -313,6 +358,7 @@ export default function AdminView() {
           price,
           originalPrice: orig,
           discountPercent,
+          sizes: sizesArr,
           weightKg: parseFloat(product.weightKg ?? product.weight_kg ?? 0.15),
           lengthCm: parseFloat(product.lengthCm ?? product.length_cm ?? 12),
           breadthCm: parseFloat(product.breadthCm ?? product.breadth_cm ?? 10),
@@ -466,6 +512,25 @@ export default function AdminView() {
       if (!res.ok) throw new Error('Create failed');
       showToast('New product added to database!');
       setIsNewProductModalOpen(false);
+      setNewProductForm({
+        name: '',
+        subtitle: '',
+        category: 'rings',
+        price: '',
+        originalPrice: '',
+        discountPercent: 0,
+        description: '',
+        sizes: '6, 7, 8, 9, 10',
+        purity: '18K Yellow Gold Polish / 925 Silver',
+        images: '',
+        isBestseller: true,
+        isNew: true,
+        stockQuantity: 40,
+        weightKg: 0.15,
+        lengthCm: 12,
+        breadthCm: 10,
+        heightCm: 5,
+      });
       await fetchAllData();
       await refreshData();
     } catch {
@@ -497,6 +562,7 @@ export default function AdminView() {
       if (!res.ok) throw new Error('Update failed');
       showToast(`Order #${orderId} updated to ${newStatus}`);
       await fetchAllData();
+      await refreshData();
     } catch {
       showToast('Error updating order status');
     }
@@ -1055,14 +1121,93 @@ export default function AdminView() {
           {/* ============================================================== */}
           {activeTab === 'categories' && (
             <div className="space-y-6">
-              <div>
-                <h1 className="font-serif text-2xl sm:text-3xl font-normal text-stone-charcoal">
-                  Categories Manager
-                </h1>
-                <p className="text-xs text-rustic">
-                  Update category titles, descriptions, and upload new category card photos.
-                </p>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h1 className="font-serif text-2xl sm:text-3xl font-normal text-stone-charcoal">
+                    Categories Manager
+                  </h1>
+                  <p className="text-xs text-rustic">
+                    Add categories, update titles/descriptions, and upload photos synced with live DB counts.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowNewCategoryForm((prev) => !prev)}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-burgundy hover:bg-burgundy-hover text-white text-xs font-bold shadow-sm transition w-fit"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>{showNewCategoryForm ? 'Cancel' : 'Add New Category'}</span>
+                </button>
               </div>
+
+              {showNewCategoryForm && (
+                <form
+                  onSubmit={handleCreateCategory}
+                  className="bg-white rounded-3xl p-5 sm:p-6 border border-warm-cream shadow-soft space-y-3 text-xs"
+                >
+                  <h3 className="font-serif text-lg text-stone-charcoal">Create New Category</h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="font-bold text-stone-charcoal block mb-1">Category Name *</label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="e.g. Anklets"
+                        value={newCategoryForm.name}
+                        onChange={(e) => setNewCategoryForm({ ...newCategoryForm, name: e.target.value })}
+                        className={inputClass}
+                      />
+                    </div>
+                    <div>
+                      <label className="font-bold text-stone-charcoal block mb-1">Tagline</label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Delicate Everyday Anklets"
+                        value={newCategoryForm.tagline}
+                        onChange={(e) => setNewCategoryForm({ ...newCategoryForm, tagline: e.target.value })}
+                        className={inputClass}
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="font-bold text-stone-charcoal block mb-1">Description</label>
+                    <input
+                      type="text"
+                      placeholder="Short editorial description"
+                      value={newCategoryForm.description}
+                      onChange={(e) => setNewCategoryForm({ ...newCategoryForm, description: e.target.value })}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={newCategoryForm.image}
+                      onChange={(e) => setNewCategoryForm({ ...newCategoryForm, image: e.target.value })}
+                      placeholder="Image URL or upload"
+                      className={inputClass}
+                    />
+                    <label className="cursor-pointer px-4 py-2.5 bg-butter hover:bg-warm-cream border border-warm-cream rounded-xl font-bold text-xs flex items-center gap-1.5 shrink-0">
+                      <Upload className="w-4 h-4 text-burgundy" />
+                      <span>Upload</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) =>
+                          handleFileUpload(e, (url) => setNewCategoryForm({ ...newCategoryForm, image: url }))
+                        }
+                      />
+                    </label>
+                  </div>
+                  <button
+                    type="submit"
+                    className="px-5 py-2.5 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-bold text-xs shadow-sm"
+                  >
+                    Save Category to Database
+                  </button>
+                </form>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
                 {categories.map((cat) => (
@@ -1071,20 +1216,32 @@ export default function AdminView() {
                     className="bg-white rounded-3xl p-4 border border-warm-cream/80 shadow-soft flex flex-col justify-between space-y-3"
                   >
                     <div>
-                      <div className="aspect-[4/3] rounded-2xl overflow-hidden bg-butter/40 mb-3">
+                      <div className="aspect-[4/3] rounded-2xl overflow-hidden bg-butter/40 mb-3 relative">
                         <img src={cat.image} alt={cat.name} className="w-full h-full object-cover" />
+                        <span className="absolute top-2.5 right-2.5 bg-white/95 text-stone-charcoal text-[10px] font-bold px-2.5 py-0.5 rounded-full shadow-xs">
+                          {cat.itemCount ?? cat.item_count ?? 0} Products
+                        </span>
                       </div>
                       <h3 className="font-serif text-lg text-stone-charcoal">{cat.name}</h3>
                       <p className="text-[11px] font-medium text-burgundy">{cat.tagline}</p>
                       <p className="text-xs text-rustic mt-1 line-clamp-2">{cat.description}</p>
                     </div>
-                    <button
-                      onClick={() => setEditingCategory(cat)}
-                      className="w-full py-2.5 rounded-xl border border-warm-cream bg-butter/40 hover:bg-butter text-xs font-bold text-stone-charcoal flex items-center justify-center gap-1.5 transition"
-                    >
-                      <Edit className="w-3.5 h-3.5 text-burgundy" />
-                      <span>Edit Category</span>
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => setEditingCategory(cat)}
+                        className="flex-1 py-2.5 rounded-xl border border-warm-cream bg-butter/40 hover:bg-butter text-xs font-bold text-stone-charcoal flex items-center justify-center gap-1.5 transition"
+                      >
+                        <Edit className="w-3.5 h-3.5 text-burgundy" />
+                        <span>Edit Category</span>
+                      </button>
+                      <button
+                        onClick={() => handleDeleteCategory(cat.id)}
+                        className="p-2.5 rounded-xl border border-warm-cream text-rustic hover:text-red-700 hover:bg-red-50 transition"
+                        title="Delete category"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -1492,6 +1649,16 @@ export default function AdminView() {
                       type="email"
                       value={settings.support_email || ''}
                       onChange={(e) => setSettings({ ...settings, support_email: e.target.value })}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className="font-bold text-stone-charcoal block mb-1">Store Business Address (Footer)</label>
+                    <textarea
+                      rows={2}
+                      value={settings.store_address || ''}
+                      onChange={(e) => setSettings({ ...settings, store_address: e.target.value })}
+                      placeholder="Shathavahana Nagar, Road No. 4, Plot No. 76, LB Nagar, Hyderabad - 500074"
                       className={inputClass}
                     />
                   </div>
@@ -2097,6 +2264,49 @@ export default function AdminView() {
                   type="text"
                   value={editingProduct.name}
                   onChange={(e) => setEditingProduct({ ...editingProduct, name: e.target.value })}
+                  className={inputClass}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="font-bold text-stone-charcoal block mb-1">Category</label>
+                  <select
+                    value={editingProduct.category || 'rings'}
+                    onChange={(e) => setEditingProduct({ ...editingProduct, category: e.target.value })}
+                    className={inputClass}
+                  >
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="font-bold text-stone-charcoal block mb-1">Subtitle</label>
+                  <input
+                    type="text"
+                    value={editingProduct.subtitle || ''}
+                    onChange={(e) => setEditingProduct({ ...editingProduct, subtitle: e.target.value })}
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="font-bold text-stone-charcoal block mb-1">Available Sizes (comma separated)</label>
+                <input
+                  type="text"
+                  placeholder="6, 7, 8, 9, 10"
+                  value={
+                    editingProduct.sizesInput !== undefined
+                      ? editingProduct.sizesInput
+                      : Array.isArray(editingProduct.sizes)
+                      ? editingProduct.sizes.join(', ')
+                      : ''
+                  }
+                  onChange={(e) => setEditingProduct({ ...editingProduct, sizesInput: e.target.value })}
                   className={inputClass}
                 />
               </div>

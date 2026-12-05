@@ -19,6 +19,7 @@ export default function Navbar() {
     categories,
     products,
     setSelectedProduct,
+    storeSettings,
   } = useShop();
 
   // Search filtered products
@@ -149,7 +150,7 @@ export default function Navbar() {
                     }`}
                   >
                     <span>{cat.name}</span>
-                    <span className="text-xs opacity-70">({cat.itemCount})</span>
+                    <span className="text-xs opacity-70">({cat.itemCount ?? cat.item_count ?? 0})</span>
                   </button>
                 ))}
               </div>
@@ -191,7 +192,7 @@ export default function Navbar() {
               {/* Customer Care info */}
               <div className="py-4 px-3 text-xs text-rustic space-y-1">
                 <p className="font-semibold text-stone-charcoal">Need Assistance?</p>
-                <p>Call or WhatsApp: +91 96035 63863</p>
+                <p>Call or WhatsApp: {storeSettings.support_phone || '+91 96035 63863'}</p>
                 <p>Mon - Sat, 10 AM to 7 PM IST</p>
               </div>
             </div>

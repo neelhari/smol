@@ -298,7 +298,7 @@ export default function HomeView() {
                 {cat.name}
               </h3>
               <span className="text-[9px] uppercase tracking-[0.15em] text-[#1D1B1A]/55 block">
-                {cat.item_count || cat.itemCount || 30} Designs
+                {cat.itemCount ?? cat.item_count ?? 0} Designs
               </span>
             </div>
           ))}
@@ -344,11 +344,7 @@ export default function HomeView() {
               className="relative w-full h-[185px] sm:h-[250px] md:h-[280px] overflow-hidden cursor-pointer group"
             >
               <img
-                src={
-                  timelessBanner.image?.startsWith('/uploads/')
-                    ? timelessBanner.image
-                    : '/assets/banners/timeless-banner-clean.jpg'
-                }
+                src={timelessBanner.image || '/assets/banners/timeless-banner-clean.jpg'}
                 alt={timelessBanner.title}
                 className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-102"
               />
@@ -592,10 +588,10 @@ export default function HomeView() {
         <section className="px-3 sm:px-6 max-w-5xl mx-auto space-y-4 sm:space-y-5">
           <div className="text-center px-2">
             <h2 className="font-serif text-2xl sm:text-4xl font-normal text-[#1D1B1A] tracking-tight leading-tight">
-              SMOL Designs
+              {renderEditorialTitle(storeSettings.heading_spotlights_title || 'SMOL Designs')}
             </h2>
             <p className="text-xs sm:text-sm text-[#1D1B1A]/60 mt-1">
-              A companion for every occasion
+              {storeSettings.heading_spotlights_eyebrow || 'A companion for every occasion'}
             </p>
           </div>
 

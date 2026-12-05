@@ -21,7 +21,7 @@ export function ShopProvider({ children }) {
   const [categories, setCategories] = useState(CATEGORIES);
   const [banners, setBanners] = useState(INITIAL_BANNERS);
   const [coupons, setCoupons] = useState([]);
-  const [orders, setOrders] = useState(MOCK_USER.orders);
+  const [orders, setOrders] = useState([]);
   const [storeSettings, setStoreSettings] = useState(INITIAL_SETTINGS);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -51,7 +51,7 @@ export function ShopProvider({ children }) {
     try {
       const fetchJson = async (url) => {
         try {
-          const res = await fetch(url);
+          const res = await fetch(url, { cache: 'no-store' });
           if (!res.ok) return null;
           return await res.json();
         } catch {
@@ -68,20 +68,23 @@ export function ShopProvider({ children }) {
         fetchJson('/api/coupons'),
       ]);
 
-      if (Array.isArray(prodsRes) && prodsRes.length > 0) {
+      if (Array.isArray(prodsRes)) {
         setProducts(prodsRes);
-        if (!selectedProduct) setSelectedProduct(prodsRes[0]);
+        setSelectedProduct((prev) => {
+          if (!prev) return prodsRes[0] || null;
+          return prodsRes.find((p) => p.id === prev.id) || prodsRes[0] || prev;
+        });
       }
-      if (Array.isArray(catsRes) && catsRes.length > 0) {
+      if (Array.isArray(catsRes)) {
         setCategories(catsRes);
       }
-      if (Array.isArray(bansRes) && bansRes.length > 0) {
+      if (Array.isArray(bansRes)) {
         setBanners(bansRes);
       }
-      if (setsRes && Object.keys(setsRes).length > 0) {
+      if (setsRes && typeof setsRes === 'object') {
         setStoreSettings((prev) => ({ ...prev, ...setsRes }));
       }
-      if (Array.isArray(ordsRes) && ordsRes.length > 0) {
+      if (Array.isArray(ordsRes)) {
         setOrders(ordsRes);
       }
       if (Array.isArray(cpnsRes)) {
@@ -94,6 +97,15 @@ export function ShopProvider({ children }) {
 
   useEffect(() => {
     loadDatabaseData();
+    let lastSyncAt = Date.now();
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastSyncAt > 15000) {
+        lastSyncAt = Date.now();
+        loadDatabaseData();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
   }, []);
 
   // Wishlist actions

@@ -4,6 +4,13 @@ import { useShop } from '../context/ShopContext';
 export default function Footer() {
   const { setCurrentView, setActiveCategory, showToast, storeSettings } = useShop();
 
+  const supportPhone = storeSettings.support_phone || '+91 96035 63863';
+  const supportEmail = storeSettings.support_email || 'bhargavishetty2406@gmail.com';
+  const storeAddress =
+    storeSettings.store_address ||
+    'Shathavahana Nagar, Road No. 4, Plot No. 76, H.No. 3-2-103, LB Nagar, Hyderabad, Telangana – 500074';
+  const whatsappDigits = supportPhone.replace(/\D/g, '').slice(-10) || '9603563863';
+
   return (
     <footer className="bg-white text-stone-charcoal pt-12 sm:pt-16 pb-24 md:pb-12 border-t border-warm-cream">
       <div className="max-w-7xl mx-auto px-6 sm:px-10">
@@ -141,7 +148,7 @@ export default function Footer() {
                 <ul className="space-y-2 text-xs text-stone-charcoal/85">
                   <li>
                     <a
-                      href="https://wa.me/919603563863"
+                      href={`https://wa.me/91${whatsappDigits}`}
                       target="_blank"
                       rel="noreferrer"
                       className="hover:text-burgundy transition"
@@ -181,22 +188,21 @@ export default function Footer() {
                 </p>
                 <p>
                   Phone / WhatsApp:{' '}
-                  <a href="tel:+919603563863" className="text-burgundy font-medium hover:underline">
-                    +91 96035 63863
+                  <a href={`tel:+91${whatsappDigits}`} className="text-burgundy font-medium hover:underline">
+                    {supportPhone}
                   </a>
                 </p>
                 <p>
                   Email:{' '}
                   <a
-                    href="mailto:bhargavishetty2406@gmail.com"
+                    href={`mailto:${supportEmail}`}
                     className="text-burgundy font-medium hover:underline"
                   >
-                    bhargavishetty2406@gmail.com
+                    {supportEmail}
                   </a>
                 </p>
                 <p className="text-[11px] text-rustic leading-relaxed max-w-sm lg:ml-auto">
-                  Shathavahana Nagar, Road No. 4, Plot No. 76, H.No. 3-2-103, LB Nagar, Hyderabad,
-                  Telangana – 500074
+                  {storeAddress}
                 </p>
               </div>
             </div>

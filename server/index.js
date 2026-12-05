@@ -21,6 +21,18 @@ async function getActivePickupSetting() {
   return val || null;
 }
 
+function toFiniteFloat(val, fallback) {
+  if (val === undefined || val === null || val === '') return fallback;
+  const n = Number(val);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function toFiniteInt(val, fallback) {
+  if (val === undefined || val === null || val === '') return fallback;
+  const n = parseInt(val, 10);
+  return Number.isFinite(n) ? n : fallback;
+}
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -30,6 +42,14 @@ const PORT = process.env.PORT || 5000;
 // Middleware
 app.use(cors());
 app.use(express.json());
+app.use('/api', (req, res, next) => {
+  if (!req.path.startsWith('/media/')) {
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.set('Pragma', 'no-cache');
+    res.set('Expires', '0');
+  }
+  next();
+});
 
 // Ensure uploads folder exists
 const uploadsDir = path.join(__dirname, '..', 'public', 'uploads');
@@ -81,18 +101,50 @@ app.get('/api/health', async (req, res) => {
 });
 
 // ==========================================
-// 1. IMAGE / VIDEO UPLOAD ENDPOINT
+// 1. IMAGE / VIDEO UPLOAD ENDPOINT (Persisted in DB for <=10MB)
 // ==========================================
-app.post('/api/upload', upload.single('image'), (req, res) => {
+app.post('/api/upload', upload.single('image'), async (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ error: 'No image file uploaded' });
     }
+
+    if (req.file.size <= 10 * 1024 * 1024) {
+      const ext = path.extname(req.file.filename) || '';
+      const mediaId = `med-${Date.now()}-${Math.round(Math.random() * 1e4)}${ext}`;
+      const fileBuf = await fs.promises.readFile(req.file.path);
+      const createdAt = new Date().toISOString().slice(0, 19).replace('T', ' ');
+      await run(
+        'INSERT INTO media_files (id, filename, mimetype, data, created_at) VALUES (?, ?, ?, ?, ?)',
+        [mediaId, req.file.filename, req.file.mimetype || 'application/octet-stream', fileBuf, createdAt]
+      );
+      return res.json({
+        success: true,
+        url: `/api/media/${mediaId}`,
+        filename: req.file.filename,
+        persistedInDb: true,
+      });
+    }
+
     const fileUrl = `/uploads/${req.file.filename}`;
-    res.json({ success: true, url: fileUrl, filename: req.file.filename });
+    res.json({ success: true, url: fileUrl, filename: req.file.filename, persistedInDb: false });
   } catch (error) {
     console.error('Upload error:', error);
     res.status(500).json({ error: 'Failed to upload image' });
+  }
+});
+
+app.get('/api/media/:id', async (req, res) => {
+  try {
+    const row = await get('SELECT mimetype, data FROM media_files WHERE id = ?', [req.params.id]);
+    if (!row || !row.data) {
+      return res.status(404).json({ error: 'Media file not found' });
+    }
+    res.set('Content-Type', row.mimetype || 'application/octet-stream');
+    res.set('Cache-Control', 'public, max-age=31536000, immutable');
+    res.send(Buffer.from(row.data));
+  } catch (error) {
+    res.status(500).json({ error: error.message });
   }
 });
 
@@ -124,10 +176,21 @@ app.put('/api/banners/:id', async (req, res) => {
            sort_order = COALESCE(?, sort_order),
            is_active = COALESCE(?, is_active)
        WHERE id = ?`,
-      [title, subtitle, cta, image, target_category, badge, sort_order, is_active, id]
+      [
+        title,
+        subtitle,
+        cta,
+        image,
+        target_category,
+        badge,
+        sort_order !== undefined ? toFiniteInt(sort_order, 0) : null,
+        is_active !== undefined ? (Number(is_active) === 0 || is_active === false ? 0 : 1) : null,
+        id,
+      ]
     );
 
     const updated = await get('SELECT * FROM banners WHERE id = ?', [id]);
+    if (!updated) return res.status(404).json({ error: 'Banner not found' });
     res.json(updated);
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -237,7 +300,7 @@ app.post('/api/products', async (req, res) => {
         category || 'rings',
         parseFloat(price),
         parseFloat(originalPrice || price),
-        parseInt(discountPercent || 0, 10),
+        toFiniteInt(discountPercent, 0),
         4.9,
         1,
         isBestseller ? 1 : 0,
@@ -247,11 +310,11 @@ app.post('/api/products', async (req, res) => {
         defaultSize || (sizes?.length ? sizes[0] : null),
         purity || '18K Yellow Gold Polish',
         JSON.stringify(images || []),
-        parseInt(stockQuantity || 50, 10),
-        parseFloat(weightKg || 0.15),
-        parseFloat(lengthCm || 12),
-        parseFloat(breadthCm || 10),
-        parseFloat(heightCm || 5),
+        toFiniteInt(stockQuantity, 50),
+        toFiniteFloat(weightKg, 0.15),
+        toFiniteFloat(lengthCm, 12),
+        toFiniteFloat(breadthCm, 10),
+        toFiniteFloat(heightCm, 5),
       ]
     );
 
@@ -312,9 +375,9 @@ app.put('/api/products/:id', async (req, res) => {
         name,
         subtitle,
         category,
-        price !== undefined ? parseFloat(price) : null,
-        originalPrice !== undefined ? parseFloat(originalPrice) : null,
-        discountPercent !== undefined ? parseInt(discountPercent, 10) : null,
+        price !== undefined ? toFiniteFloat(price, null) : null,
+        originalPrice !== undefined ? toFiniteFloat(originalPrice, null) : null,
+        discountPercent !== undefined ? toFiniteInt(discountPercent, null) : null,
         description,
         sizes !== undefined ? JSON.stringify(sizes) : null,
         defaultSize,
@@ -322,16 +385,17 @@ app.put('/api/products/:id', async (req, res) => {
         images !== undefined ? JSON.stringify(images) : null,
         isBestseller !== undefined ? (isBestseller ? 1 : 0) : null,
         isNew !== undefined ? (isNew ? 1 : 0) : null,
-        stockQuantity !== undefined ? parseInt(stockQuantity, 10) : null,
-        weightKg !== undefined ? parseFloat(weightKg) : null,
-        lengthCm !== undefined ? parseFloat(lengthCm) : null,
-        breadthCm !== undefined ? parseFloat(breadthCm) : null,
-        heightCm !== undefined ? parseFloat(heightCm) : null,
+        stockQuantity !== undefined ? toFiniteInt(stockQuantity, null) : null,
+        weightKg !== undefined ? toFiniteFloat(weightKg, null) : null,
+        lengthCm !== undefined ? toFiniteFloat(lengthCm, null) : null,
+        breadthCm !== undefined ? toFiniteFloat(breadthCm, null) : null,
+        heightCm !== undefined ? toFiniteFloat(heightCm, null) : null,
         id,
       ]
     );
 
     const updated = await get('SELECT * FROM products WHERE id = ?', [id]);
+    if (!updated) return res.status(404).json({ error: 'Product not found' });
     res.json(updated);
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -354,7 +418,57 @@ app.delete('/api/products/:id', async (req, res) => {
 app.get('/api/categories', async (req, res) => {
   try {
     const categories = await query('SELECT * FROM categories');
-    res.json(categories);
+    const countRows = await query('SELECT category, COUNT(*) as cnt FROM products GROUP BY category');
+    const countsByCat = {};
+    let totalCount = 0;
+    for (const r of countRows) {
+      const cnt = Number(r.cnt || 0);
+      countsByCat[String(r.category || '').toLowerCase()] = cnt;
+      totalCount += cnt;
+    }
+
+    const enriched = categories.map((c) => {
+      const key = String(c.id || '').toLowerCase();
+      const liveCount = key === 'collections' ? totalCount : countsByCat[key] ?? 0;
+      return {
+        ...c,
+        item_count: liveCount,
+        itemCount: liveCount,
+      };
+    });
+    res.json(enriched);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post('/api/categories', async (req, res) => {
+  try {
+    const { id: rawId, name, tagline, description, image } = req.body || {};
+    const cleanName = String(name || '').trim();
+    if (!cleanName) {
+      return res.status(400).json({ error: 'Category name is required' });
+    }
+    const slug = (String(rawId || cleanName)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')) || `cat-${Date.now()}`;
+
+    const existing = await get('SELECT id FROM categories WHERE id = ?', [slug]);
+    const finalId = existing ? `${slug}-${Math.round(Math.random() * 900 + 100)}` : slug;
+
+    await run(
+      'INSERT INTO categories (id, name, tagline, description, image, item_count) VALUES (?, ?, ?, ?, ?, 0)',
+      [
+        finalId,
+        cleanName,
+        tagline || 'Handcrafted Edit',
+        description || '',
+        image || '/assets/cat-rings.jpg',
+      ]
+    );
+    const created = await get('SELECT * FROM categories WHERE id = ?', [finalId]);
+    res.status(201).json({ ...created, itemCount: Number(created.item_count || 0) });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -375,7 +489,17 @@ app.put('/api/categories/:id', async (req, res) => {
     );
 
     const updated = await get('SELECT * FROM categories WHERE id = ?', [id]);
+    if (!updated) return res.status(404).json({ error: 'Category not found' });
     res.json(updated);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.delete('/api/categories/:id', async (req, res) => {
+  try {
+    await run('DELETE FROM categories WHERE id = ?', [req.params.id]);
+    res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -687,6 +811,7 @@ app.put('/api/orders/:id/status', async (req, res) => {
     const { status } = req.body;
     await run('UPDATE orders SET status = ? WHERE id = ?', [status, id]);
     const updated = await get('SELECT * FROM orders WHERE id = ?', [id]);
+    if (!updated) return res.status(404).json({ error: 'Order not found' });
     res.json(updated);
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -895,13 +1020,14 @@ app.put('/api/coupons/:id', async (req, res) => {
       [
         code !== undefined ? String(code).trim().toUpperCase() : null,
         discount_type !== undefined ? (discount_type === 'percent' ? 'percent' : 'flat') : null,
-        discount_value !== undefined ? parseFloat(discount_value) : null,
-        min_order !== undefined ? Math.max(0, parseFloat(min_order)) : null,
+        discount_value !== undefined ? toFiniteFloat(discount_value, null) : null,
+        min_order !== undefined ? Math.max(0, toFiniteFloat(min_order, 0)) : null,
         is_active !== undefined ? (is_active ? 1 : 0) : null,
         id,
       ]
     );
     const updated = await get('SELECT * FROM coupons WHERE id = ?', [id]);
+    if (!updated) return res.status(404).json({ error: 'Coupon not found' });
     res.json(updated);
   } catch (error) {
     res.status(500).json({ error: error.message });
