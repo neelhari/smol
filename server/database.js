@@ -690,7 +690,7 @@ export async function seedDatabaseIfEmpty() {
   // Ensure all dynamic site headings, trust bar, footer, and splash settings exist
   const ensureSettings = [
     ['splash_enabled', '1'],
-    ['splash_video', '/assets/spalshscreen.mp4'],
+    ['splash_video', '/assets/splash-screen.mp4'],
     ['splash_duration', '4000'],
     ['heading_categories_eyebrow', 'The Collections'],
     ['heading_categories_title', 'Curated *Categories*'],
@@ -723,6 +723,14 @@ export async function seedDatabaseIfEmpty() {
       await run('INSERT INTO store_settings (`key`, value) VALUES (?, ?)', [k, v]);
     }
   }
+
+  // Upgrade legacy splash video setting to the new splash-screen.mp4
+  await run(
+    `UPDATE store_settings
+     SET value = '/assets/splash-screen.mp4'
+     WHERE \`key\` = 'splash_video'
+       AND (value IN ('/assets/spalshscreen.mp4', '/assets/new spalsh.mp4') OR value IS NULL OR value = '')`
+  );
 
   // Seed initial curated customer reviews when reviews table is empty
   const reviewCountRow = await get('SELECT COUNT(*) as count FROM reviews');

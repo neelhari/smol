@@ -448,7 +448,7 @@ export const INITIAL_SETTINGS = {
   support_email: 'support@smoljewellery.com',
   // Splash Screen
   splash_enabled: '1',
-  splash_video: '/assets/spalshscreen.mp4',
+  splash_video: '/assets/splash-screen.mp4',
   splash_duration: '4000',
   // Dynamic Website Headings & Eyebrows
   heading_categories_eyebrow: 'The Collections',

@@ -32,7 +32,7 @@ function MainContent() {
 
   if (currentView === 'admin') {
     return (
-      <div className="min-h-screen bg-[#FBF8F4]">
+      <div className="min-h-screen bg-[#FAF9F7]">
         <AdminView />
         {toastMessage && (
           <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-stone-charcoal text-white px-5 py-2.5 rounded-full text-xs font-semibold shadow-floating border border-golden/30 flex items-center gap-2">
@@ -45,11 +45,11 @@ function MainContent() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-ivory text-stone-charcoal selection:bg-burgundy selection:text-white">
+    <div className="min-h-screen flex flex-col bg-white text-stone-charcoal selection:bg-burgundy selection:text-white">
       {/* Splash Screen from Database Settings */}
       {showSplash && storeSettings.splash_enabled !== '0' && (
         <SplashScreen
-          videoSrc={storeSettings.splash_video || '/assets/spalshscreen.mp4'}
+          videoSrc={storeSettings.splash_video || '/assets/splash-screen.mp4'}
           autoDismissDuration={parseInt(storeSettings.splash_duration || '4000', 10)}
           onComplete={() => setShowSplash(false)}
         />

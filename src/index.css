@@ -9,8 +9,8 @@
   }
   
   body {
-    background-color: #F7ECD4;
-    color: #2A1B16;
+    background-color: #FFFFFF;
+    color: #1D1B1A;
     overflow-x: hidden;
   }
 
@@ -26,7 +26,7 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: #F7ECD4;
+  background: #FAF5EE;
 }
 
 ::-webkit-scrollbar-thumb {
@@ -35,7 +35,7 @@
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #800020;
+  background: #78182E;
 }
 
 /* Hide scrollbar utility */
@@ -49,11 +49,11 @@
 
 /* Luxury Card Shimmer & Gradients */
 .gold-shimmer {
-  background: linear-gradient(135deg, #FFF5E1 0%, #F7E9D8 50%, #EFE2C6 100%);
+  background: linear-gradient(135deg, #FFFFFF 0%, #FAF5EE 50%, #F2EAE0 100%);
 }
 
 .burgundy-gradient {
-  background: linear-gradient(135deg, #800020 0%, #5E0F1A 100%);
+  background: linear-gradient(135deg, #78182E 0%, #4A0C1D 100%);
 }
 
 .luxury-glow {

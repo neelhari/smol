@@ -8,16 +8,16 @@ export default {
     extend: {
       colors: {
         burgundy: {
-          DEFAULT: '#800020',
-          dark: '#5E0F1A',
-          light: '#9E1B32',
-          subtle: '#80002010',
-          hover: '#68001a',
+          DEFAULT: '#78182E',
+          dark: '#4A0C1D',
+          light: '#93223B',
+          subtle: '#78182E10',
+          hover: '#5E1123',
         },
         ivory: {
-          DEFAULT: '#F7ECD4',
-          light: '#FAF3E3',
-          dark: '#EAD7B5',
+          DEFAULT: '#FFFFFF',
+          light: '#FFFFFF',
+          dark: '#F5F1EB',
         },
         rustic: {
           DEFAULT: '#885A3C',
@@ -25,20 +25,20 @@ export default {
           dark: '#684026',
         },
         butter: {
-          DEFAULT: '#FFF5E1',
-          light: '#FFFAF0',
-          dark: '#F5E4C4',
+          DEFAULT: '#FAF5EE',
+          light: '#FDFBF8',
+          dark: '#F1E9DF',
         },
         golden: {
           DEFAULT: '#D4AF7A',
           light: '#E5C99C',
           dark: '#B89255',
         },
-        oxblood: '#5E0F1A',
-        'warm-cream': '#EFE2C6',
-        'soft-cream': '#F7E9D8',
-        'porcelain': '#F8F3EA',
-        'stone-charcoal': '#231B18',
+        oxblood: '#4A0C1D',
+        'warm-cream': '#E6DDD2',
+        'soft-cream': '#F7EDE2',
+        'porcelain': '#FFFFFF',
+        'stone-charcoal': '#1D1B1A',
       },
       fontFamily: {
         serif: ['"Cormorant Garamond"', 'Playfair Display', 'Georgia', 'serif'],
