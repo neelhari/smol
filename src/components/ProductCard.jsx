@@ -81,7 +81,7 @@ export default function ProductCard({ product, layout = 'grid' }) {
           className={`absolute top-2.5 right-2.5 w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center transition-all ${
             wishlisted
               ? 'bg-burgundy text-white shadow-md'
-              : 'bg-white/90 text-rustic hover:text-burgundy hover:bg-white shadow-xs opacity-90 sm:opacity-0 sm:group-hover:opacity-100'
+              : 'bg-white/90 text-rustic hover:text-burgundy hover:bg-white shadow-xs opacity-90 hover:opacity-100'
           }`}
           aria-label="Wishlist"
         >

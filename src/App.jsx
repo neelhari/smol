@@ -62,7 +62,7 @@ function MainContent() {
       <main className="flex-1 w-full">
         {currentView === 'home' && <HomeView />}
         {currentView === 'category' && <CategoryView />}
-        {currentView === 'product' && <ProductDetailView />}
+        {currentView === 'product' && <ProductDetailView key={selectedProduct?.id} />}
         {currentView === 'cart' && <CartView />}
         {currentView === 'checkout' && <CheckoutView />}
         {currentView === 'account' && <AccountView />}

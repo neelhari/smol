@@ -1,5 +1,5 @@
 import React from 'react';
-import { Menu, Search, ShoppingBag, X } from 'lucide-react';
+import { Menu, Search, ShoppingBag, Heart, User, X } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 import SmolLogo from './SmolLogo';
 
@@ -10,6 +10,8 @@ export default function Navbar() {
     activeCategory,
     setActiveCategory,
     cartCalculations,
+    wishlist,
+    user,
     isMobileMenuOpen,
     setIsMobileMenuOpen,
     isSearchOpen,
@@ -60,7 +62,7 @@ export default function Navbar() {
             ))}
           </nav>
 
-          {/* RIGHT ACTIONS: In exact requested sequence: [Search] -> [Bag] -> [3-Tab Menu Button] */}
+          {/* RIGHT ACTIONS: [Search] -> [Desktop Wishlist] -> [Bag] -> [Desktop Account] -> [Menu] */}
           <div className="flex items-center gap-1.5 sm:gap-2">
             {/* 2. SEARCH BUTTON */}
             <button
@@ -71,17 +73,57 @@ export default function Navbar() {
               <Search className="w-5 h-5 text-stone-charcoal" strokeWidth={1.8} />
             </button>
 
+            {/* 2B. DESKTOP WISHLIST BUTTON WITH BADGE */}
+            <button
+              onClick={() => setCurrentView('wishlist')}
+              className={`hidden md:flex relative w-9 h-9 rounded-full items-center justify-center transition active:scale-95 ${
+                currentView === 'wishlist'
+                  ? 'bg-burgundy/10 text-burgundy'
+                  : 'text-stone-charcoal hover:bg-butter/60'
+              }`}
+              aria-label="Wishlist"
+              title="Wishlist"
+            >
+              <Heart
+                className={`w-5 h-5 ${currentView === 'wishlist' ? 'fill-burgundy text-burgundy' : ''}`}
+                strokeWidth={1.8}
+              />
+              {wishlist.length > 0 && (
+                <span className="absolute top-0.5 right-0 min-w-4 h-4 px-1 rounded-full bg-burgundy text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-white">
+                  {wishlist.length}
+                </span>
+              )}
+            </button>
+
             {/* 3. BAG BUTTON WITH BADGE */}
             <button
               onClick={() => setCurrentView('cart')}
               className="relative w-9 h-9 rounded-full flex items-center justify-center text-stone-charcoal hover:bg-butter/60 active:scale-95 transition"
               aria-label="Cart"
+              title="Shopping Bag"
             >
               <ShoppingBag className="w-5 h-5 text-stone-charcoal" strokeWidth={1.8} />
               {cartCalculations.totalItems > 0 && (
                 <span className="absolute top-0.5 right-0 min-w-4 h-4 px-1 rounded-full bg-burgundy text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-white">
                   {cartCalculations.totalItems}
                 </span>
+              )}
+            </button>
+
+            {/* 3B. DESKTOP ACCOUNT BUTTON */}
+            <button
+              onClick={() => setCurrentView('account')}
+              className={`hidden md:flex relative w-9 h-9 rounded-full items-center justify-center transition active:scale-95 ${
+                currentView === 'account'
+                  ? 'bg-burgundy/10 text-burgundy'
+                  : 'text-stone-charcoal hover:bg-butter/60'
+              }`}
+              aria-label="Account"
+              title={user ? user.name || user.email : 'Sign In / Account'}
+            >
+              <User className="w-5 h-5" strokeWidth={1.8} />
+              {user && (
+                <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-emerald-600 ring-2 ring-white" />
               )}
             </button>
 
@@ -170,12 +212,24 @@ export default function Navbar() {
 
                 <button
                   onClick={() => {
+                    setCurrentView('wishlist');
+                    setIsMobileMenuOpen(false);
+                  }}
+                  className="w-full text-left px-3 py-2.5 rounded-xl text-sm font-medium text-stone-charcoal hover:bg-butter flex items-center gap-2.5"
+                >
+                  <Heart className="w-4 h-4 text-burgundy" />
+                  <span>My Wishlist ({wishlist.length})</span>
+                </button>
+
+                <button
+                  onClick={() => {
                     setCurrentView('account');
                     setIsMobileMenuOpen(false);
                   }}
                   className="w-full text-left px-3 py-2.5 rounded-xl text-sm font-medium text-stone-charcoal hover:bg-butter flex items-center gap-2.5"
                 >
-                  <span>My Account & Orders</span>
+                  <User className="w-4 h-4 text-burgundy" />
+                  <span>{user ? `Account (${user.name || user.email})` : 'My Account & Orders'}</span>
                 </button>
 
                 <button

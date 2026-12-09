@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   ArrowRight,
   Gem,
@@ -32,10 +32,16 @@ export default function HomeView() {
   } = useShop();
 
   const [activeSlide, setActiveSlide] = useState(0);
+  const [isHeroPaused, setIsHeroPaused] = useState(false);
   const [isMuted, setIsMuted] = useState(true);
   const [favoriteIndex, setFavoriteIndex] = useState(0);
-  const [touchStartX, setTouchStartX] = useState(null);
   const [isFavoritePaused, setIsFavoritePaused] = useState(false);
+  const [isReviewsTouchPaused, setIsReviewsTouchPaused] = useState(false);
+
+  const heroTouchStartRef = useRef(null);
+  const heroSwipedRef = useRef(false);
+  const favoriteTouchStartRef = useRef(null);
+  const favoriteSwipedRef = useRef(false);
 
   // Registered-Customer Review Form State
   const [isReviewFormOpen, setIsReviewFormOpen] = useState(false);
@@ -85,12 +91,12 @@ export default function HomeView() {
 
   // Auto-slide for top hero banner
   useEffect(() => {
-    if (heroBanners.length <= 1) return;
+    if (heroBanners.length <= 1 || isHeroPaused) return;
     const timer = setInterval(() => {
       setActiveSlide((prev) => (prev + 1) % heroBanners.length);
     }, 5000);
     return () => clearInterval(timer);
-  }, [heroBanners.length]);
+  }, [heroBanners.length, isHeroPaused]);
 
   const currentHero = heroBanners[activeSlide] || heroBanners[0];
 
@@ -120,7 +126,7 @@ export default function HomeView() {
 
   return (
     <div className="space-y-8 sm:space-y-12 bg-white">
-      {/* 1. TOP HERO BANNER — TANISHQ-STYLE PEEK CAROUSEL WITH 2x2 COLLAGE & EDITORIAL PANEL */}
+      {/* 1. TOP HERO BANNER — UNIFORM FULL-BLEED PEEK CAROUSEL WITH MOBILE TOUCH SWIPE */}
       {currentHero && (() => {
         const totalHero = heroBanners.length;
         const prevHero = totalHero > 1 ? heroBanners[(activeSlide - 1 + totalHero) % totalHero] : null;
@@ -128,19 +134,44 @@ export default function HomeView() {
         const isHeroVideo = Boolean(
           (currentHero.video || currentHero.image)?.match(/\.(mp4|webm)($|\?)/i)
         );
-        const firstNonVideoIdx = heroBanners.findIndex(
-          (b) => !(b.video || b.image)?.match(/\.(mp4|webm)($|\?)/i)
-        );
-        const useCollageSplit = !isHeroVideo && activeSlide === firstNonVideoIdx;
-        const collageImages = [
-          currentHero.image,
-          spotlightBanners[0]?.image || products[0]?.images?.[0],
-          spotlightBanners[1]?.image || products[1]?.images?.[0],
-          spotlightBanners[2]?.image || products[2]?.images?.[0],
-        ].filter(Boolean);
 
         return (
-          <section className="relative w-full overflow-hidden bg-white pt-2 sm:pt-4 pb-3 sm:pb-5">
+          <section
+            className="relative w-full overflow-hidden bg-white pt-2 sm:pt-4 pb-3 sm:pb-5 touch-pan-y select-none"
+            onMouseEnter={() => setIsHeroPaused(true)}
+            onMouseLeave={() => setIsHeroPaused(false)}
+            onTouchStart={(e) => {
+              setIsHeroPaused(true);
+              heroSwipedRef.current = false;
+              heroTouchStartRef.current = {
+                x: e.touches[0].clientX,
+                y: e.touches[0].clientY,
+              };
+            }}
+            onTouchEnd={(e) => {
+              const start = heroTouchStartRef.current;
+              if (start && totalHero > 1) {
+                const dx = e.changedTouches[0].clientX - start.x;
+                const dy = e.changedTouches[0].clientY - start.y;
+                if (Math.abs(dx) > 35 && Math.abs(dx) > Math.abs(dy)) {
+                  heroSwipedRef.current = true;
+                  setActiveSlide((prev) =>
+                    dx < 0 ? (prev + 1) % totalHero : (prev - 1 + totalHero) % totalHero
+                  );
+                  setTimeout(() => {
+                    heroSwipedRef.current = false;
+                  }, 250);
+                }
+              }
+              heroTouchStartRef.current = null;
+              setIsHeroPaused(false);
+            }}
+            onTouchCancel={() => {
+              heroTouchStartRef.current = null;
+              heroSwipedRef.current = false;
+              setIsHeroPaused(false);
+            }}
+          >
             <div className="relative flex items-stretch justify-center gap-3 sm:gap-4 px-2 sm:px-0">
               {/* Left Peek Slide (Desktop) */}
               {prevHero && (
@@ -148,7 +179,7 @@ export default function HomeView() {
                   onClick={() => setActiveSlide((activeSlide - 1 + totalHero) % totalHero)}
                   className="hidden lg:block w-[6%] xl:w-[7%] lg:h-[480px] xl:h-[520px] shrink-0 rounded-r-2xl overflow-hidden cursor-pointer opacity-80 hover:opacity-100 transition bg-[#1D1B1A]"
                 >
-                  {Boolean((prevHero.video || prevHero.image)?.match(/\.(mp4|webm)($|\?)/i)) ? (
+                  {(prevHero.video || prevHero.image)?.match(/\.(mp4|webm)($|\?)/i) ? (
                     <video
                       src={prevHero.video || prevHero.image}
                       muted
@@ -161,65 +192,15 @@ export default function HomeView() {
                 </div>
               )}
 
-              {/* Center Main Hero Card */}
+              {/* Center Main Hero Card (Uniform Full-Bleed Image or Video) */}
               <div
-                onClick={() => setActiveCategory(currentHero.target_category || 'rings')}
-                className={`w-full max-w-[96%] sm:max-w-[92%] lg:max-w-[84%] rounded-xl sm:rounded-2xl overflow-hidden shadow-md border border-[#E6E1DA] cursor-pointer group ${
-                  useCollageSplit
-                    ? 'bg-[#FAF6F0] grid grid-cols-1 md:grid-cols-12 min-h-[260px] sm:min-h-[360px] md:h-[430px] lg:h-[480px] xl:h-[520px]'
-                    : 'bg-[#1D1B1A] relative h-[230px] sm:h-[340px] md:h-[430px] lg:h-[480px] xl:h-[520px]'
-                }`}
+                onClick={() => {
+                  if (heroSwipedRef.current) return;
+                  setActiveCategory(currentHero.target_category || 'rings');
+                }}
+                className="w-full max-w-[96%] sm:max-w-[92%] lg:max-w-[84%] rounded-xl sm:rounded-2xl overflow-hidden shadow-md border border-[#E6E1DA] cursor-pointer group bg-[#1D1B1A] relative h-[230px] sm:h-[340px] md:h-[430px] lg:h-[480px] xl:h-[520px]"
               >
-                {useCollageSplit ? (
-                  <>
-                    {/* Left 67%: 2x2 Photo Collage (Only on 1 Hero Slide) */}
-                    <div className="md:col-span-8 relative h-[220px] sm:h-[280px] md:h-full overflow-hidden bg-[#1D1B1A]">
-                      <div className="w-full h-full grid grid-cols-2 grid-rows-2 gap-1 sm:gap-1.5 p-1 sm:p-1.5 bg-[#E6D6B8]/50">
-                        {collageImages.slice(0, 4).map((imgSrc, i) => (
-                          <div key={i} className="w-full h-full overflow-hidden rounded-sm sm:rounded-md bg-[#FAF9F7]">
-                            <img
-                              src={imgSrc}
-                              alt={`${currentHero.title} ${i + 1}`}
-                              className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
-                            />
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Right 33%: Clean Editorial Panel */}
-                    <div className="md:col-span-4 bg-[#FAF6F0] flex flex-col items-center justify-center text-center px-5 py-5 sm:px-8 sm:py-8">
-                      {currentHero.badge && (
-                        <span className="text-[10px] sm:text-xs font-medium tracking-[0.2em] uppercase text-[#78182E] mb-1.5">
-                          {currentHero.badge}
-                        </span>
-                      )}
-
-                      <h1 className="font-serif text-2xl sm:text-3xl lg:text-5xl font-normal text-[#1D1B1A] leading-[1.1] tracking-tight">
-                        {currentHero.title}
-                      </h1>
-
-                      {currentHero.subtitle && (
-                        <p className="mt-2 lg:mt-3 text-[11px] sm:text-xs lg:text-sm text-[#1D1B1A]/70 max-w-sm line-clamp-2">
-                          {currentHero.subtitle}
-                        </p>
-                      )}
-
-                      <div className="mt-4 sm:mt-6 lg:mt-7">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setActiveCategory(currentHero.target_category || 'rings');
-                          }}
-                          className="inline-flex items-center gap-2 px-6 lg:px-8 py-2.5 lg:py-3 rounded-full bg-[#78182E] hover:bg-[#5f1224] text-white text-[11px] sm:text-xs font-semibold uppercase tracking-[0.18em] shadow-sm transition active:scale-95"
-                        >
-                          <span>{currentHero.cta || 'Explore Now'}</span>
-                        </button>
-                      </div>
-                    </div>
-                  </>
-                ) : isHeroVideo ? (
+                {isHeroVideo ? (
                   /* Full-Bleed Hero Video (No Text Overlay) */
                   <div className="w-full h-full relative overflow-hidden bg-[#1D1B1A]">
                     <video
@@ -251,12 +232,40 @@ export default function HomeView() {
                     </div>
                   </div>
                 ) : (
-                  /* Regular Full-Bleed Hero Image (For all other & Admin-added banners) */
+                  /* Full-Bleed Hero Image */
                   <img
                     src={currentHero.image}
                     alt={currentHero.title}
                     className="w-full h-full object-cover object-center transition-transform duration-700 group-hover:scale-[1.02]"
                   />
+                )}
+
+                {/* Desktop Prev/Next Arrows when multiple banners exist */}
+                {totalHero > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setActiveSlide((activeSlide - 1 + totalHero) % totalHero);
+                      }}
+                      aria-label="Previous banner"
+                      className="hidden sm:flex absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/85 hover:bg-white text-[#1D1B1A] shadow-md items-center justify-center opacity-0 group-hover:opacity-100 transition"
+                    >
+                      <ChevronLeft className="w-5 h-5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setActiveSlide((activeSlide + 1) % totalHero);
+                      }}
+                      aria-label="Next banner"
+                      className="hidden sm:flex absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/85 hover:bg-white text-[#1D1B1A] shadow-md items-center justify-center opacity-0 group-hover:opacity-100 transition"
+                    >
+                      <ChevronRight className="w-5 h-5" />
+                    </button>
+                  </>
                 )}
               </div>
 
@@ -266,7 +275,7 @@ export default function HomeView() {
                   onClick={() => setActiveSlide((activeSlide + 1) % totalHero)}
                   className="hidden lg:block w-[6%] xl:w-[7%] lg:h-[480px] xl:h-[520px] shrink-0 rounded-l-2xl overflow-hidden cursor-pointer opacity-80 hover:opacity-100 transition bg-[#1D1B1A]"
                 >
-                  {Boolean((nextHero.video || nextHero.image)?.match(/\.(mp4|webm)($|\?)/i)) ? (
+                  {(nextHero.video || nextHero.image)?.match(/\.(mp4|webm)($|\?)/i) ? (
                     <video
                       src={nextHero.video || nextHero.image}
                       muted
@@ -1028,20 +1037,37 @@ export default function HomeView() {
           </div>
 
           <div
-            className="relative w-full h-[370px] sm:h-[460px] flex items-center justify-center select-none"
+            className="relative w-full h-[370px] sm:h-[460px] flex items-center justify-center select-none touch-pan-y"
             onMouseEnter={() => setIsFavoritePaused(true)}
             onMouseLeave={() => setIsFavoritePaused(false)}
             onTouchStart={(e) => {
               setIsFavoritePaused(true);
-              setTouchStartX(e.touches[0].clientX);
+              favoriteSwipedRef.current = false;
+              favoriteTouchStartRef.current = {
+                x: e.touches[0].clientX,
+                y: e.touches[0].clientY,
+              };
             }}
             onTouchEnd={(e) => {
-              if (touchStartX !== null) {
-                const delta = e.changedTouches[0].clientX - touchStartX;
-                if (delta > 40) handlePrevFavorite();
-                else if (delta < -40) handleNextFavorite();
-                setTouchStartX(null);
+              const start = favoriteTouchStartRef.current;
+              if (start) {
+                const dx = e.changedTouches[0].clientX - start.x;
+                const dy = e.changedTouches[0].clientY - start.y;
+                if (Math.abs(dx) > 35 && Math.abs(dx) > Math.abs(dy)) {
+                  favoriteSwipedRef.current = true;
+                  if (dx > 0) handlePrevFavorite();
+                  else handleNextFavorite();
+                  setTimeout(() => {
+                    favoriteSwipedRef.current = false;
+                  }, 250);
+                }
               }
+              favoriteTouchStartRef.current = null;
+              setIsFavoritePaused(false);
+            }}
+            onTouchCancel={() => {
+              favoriteTouchStartRef.current = null;
+              favoriteSwipedRef.current = false;
               setIsFavoritePaused(false);
             }}
           >
@@ -1095,6 +1121,7 @@ export default function HomeView() {
                   <div
                     key={product.id}
                     onClick={() => {
+                      if (favoriteSwipedRef.current) return;
                       if (isCenter) setSelectedProduct(product);
                       else setFavoriteIndex(idx);
                     }}
@@ -1367,7 +1394,12 @@ export default function HomeView() {
 
         {/* Horizontally Scrolling Marquee */}
         {reviews.length > 0 && (
-          <div className="relative w-full overflow-x-auto sm:overflow-hidden no-scrollbar py-2">
+          <div
+            className="relative w-full overflow-x-auto sm:overflow-hidden no-scrollbar py-2 touch-pan-x"
+            onTouchStart={() => setIsReviewsTouchPaused(true)}
+            onTouchEnd={() => setIsReviewsTouchPaused(false)}
+            onTouchCancel={() => setIsReviewsTouchPaused(false)}
+          >
             {/* Soft Left & Right Edge Gradients on Desktop */}
             <div
               aria-hidden="true"
@@ -1378,7 +1410,10 @@ export default function HomeView() {
               className="hidden sm:block pointer-events-none absolute inset-y-0 right-0 w-16 bg-gradient-to-l from-white to-transparent z-10"
             />
 
-            <div className="animate-smol-marquee gap-4 sm:gap-5 px-3">
+            <div
+              className="animate-smol-marquee gap-4 sm:gap-5 px-3"
+              style={isReviewsTouchPaused ? { animationPlayState: 'paused' } : undefined}
+            >
               {[0, 1].map((copyIdx) =>
                 reviews.map((review) => {
                   const initials = String(review.customer_name || 'S')
