@@ -618,7 +618,7 @@ export default function AdminView() {
           {/* Brand & Live DB Status */}
           <div className="p-5 border-b border-warm-cream space-y-3">
             <div className="flex items-center justify-between">
-              <SmolLogo className="h-7" onClick={() => setCurrentView('home')} />
+              <SmolLogo size="sm" onClick={() => setCurrentView('home')} />
               <button
                 onClick={() => setIsSidebarOpen(false)}
                 className="lg:hidden p-1 rounded-lg text-rustic hover:bg-butter"
