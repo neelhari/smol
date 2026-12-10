@@ -11,6 +11,10 @@ export default function SplashScreen({
   const videoRef = useRef(null);
   const dismissedRef = useRef(false);
 
+  const isCustomUploadedVideo = Boolean(
+    videoSrc && (videoSrc.startsWith('/api/media/') || videoSrc.startsWith('/uploads/'))
+  );
+
   const handleDismiss = useCallback(() => {
     if (dismissedRef.current) return;
     dismissedRef.current = true;
@@ -22,7 +26,7 @@ export default function SplashScreen({
   }, [onComplete]);
 
   useEffect(() => {
-    if (videoRef.current) {
+    if (isCustomUploadedVideo && videoRef.current) {
       videoRef.current.play().catch(() => {});
     }
 
@@ -31,28 +35,38 @@ export default function SplashScreen({
     }, autoDismissDuration);
 
     return () => clearTimeout(timer);
-  }, [autoDismissDuration, handleDismiss]);
+  }, [autoDismissDuration, handleDismiss, isCustomUploadedVideo]);
 
   if (!isVisible) return null;
 
   return (
     <div
       onClick={handleDismiss}
-      className={`fixed inset-0 z-[100] w-screen h-[100dvh] flex items-center justify-center bg-[#F3F1ED] select-none overflow-hidden cursor-pointer transition-opacity duration-400 ease-out ${
+      className={`fixed inset-0 z-[100] w-screen h-[100dvh] flex items-center justify-center bg-[radial-gradient(circle_at_center,#FFFFFF_0%,#F3F1ED_65%,#ECE7DF_100%)] select-none overflow-hidden cursor-pointer transition-opacity duration-400 ease-out ${
         isFading ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
-      <video
-        key={videoSrc}
-        ref={videoRef}
-        src={videoSrc}
-        autoPlay
-        playsInline
-        muted
-        preload="auto"
-        onEnded={handleDismiss}
-        className="w-full h-full max-w-full max-h-full object-contain pointer-events-none"
-      />
+      {isCustomUploadedVideo ? (
+        <video
+          key={videoSrc}
+          ref={videoRef}
+          src={videoSrc}
+          autoPlay
+          playsInline
+          muted
+          preload="auto"
+          onEnded={handleDismiss}
+          className="w-full h-full max-w-full max-h-full object-contain pointer-events-none"
+        />
+      ) : (
+        <div className="px-6 flex items-center justify-center">
+          <img
+            src="/assets/smol-logo-main.png"
+            alt="SMOL — Things That Stay"
+            className="w-[74vw] max-w-[330px] sm:max-w-[420px] h-auto object-contain animate-smol-splash-reveal pointer-events-none"
+          />
+        </div>
+      )}
 
       <button
         type="button"

@@ -85,3 +85,23 @@
     animation: none;
   }
 }
+
+/* Luxury Splash Screen Reveal Animation */
+@keyframes smol-splash-reveal {
+  0% {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1.02);
+  }
+}
+
+.animate-smol-splash-reveal {
+  animation: smol-splash-reveal 2.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
