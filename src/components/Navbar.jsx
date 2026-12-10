@@ -42,7 +42,7 @@ export default function Navbar() {
         <div className="max-w-7xl mx-auto px-4 py-2.5 sm:py-3 flex items-center justify-between gap-3">
           {/* 1. LEFT: SMOL Logo (Placed where hamburger used to be, 100% transparent, no white box) */}
           <div className="shrink-0 flex items-center py-0.5">
-            <SmolLogo onClick={() => setCurrentView('home')} className="h-9 sm:h-11" />
+            <SmolLogo onClick={() => setCurrentView('home')} className="h-10 sm:h-12" />
           </div>
 
           {/* Desktop Central Category Links (Subtle and clean) */}
@@ -152,7 +152,7 @@ export default function Navbar() {
           <div className="relative w-4/5 max-w-sm bg-porcelain h-full shadow-2xl flex flex-col z-10 animate-in slide-in-from-right duration-300">
             {/* Drawer Header */}
             <div className="p-4 border-b border-warm-cream flex items-center justify-between bg-white">
-              <SmolLogo onClick={() => { setCurrentView('home'); setIsMobileMenuOpen(false); }} className="h-8" />
+              <SmolLogo onClick={() => { setCurrentView('home'); setIsMobileMenuOpen(false); }} className="h-9" />
               <button
                 onClick={() => setIsMobileMenuOpen(false)}
                 className="w-8 h-8 rounded-full flex items-center justify-center text-rustic hover:bg-butter"

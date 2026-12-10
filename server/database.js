@@ -714,7 +714,7 @@ export async function seedDatabaseIfEmpty() {
     ['footer_est', 'Est. 2026'],
     ['footer_quote', 'Minimal pieces, made to be lived in.'],
     ['footer_copyright', '© 2026 SMOL'],
-    ['footer_logo', '/assets/smol-logo-with-tagline-transparent.png'],
+    ['footer_logo', '/assets/smol-logo-main.png'],
   ];
 
   for (const [k, v] of ensureSettings) {
@@ -730,6 +730,14 @@ export async function seedDatabaseIfEmpty() {
      SET value = '/assets/splash-screen.mp4'
      WHERE \`key\` = 'splash_video'
        AND (value IN ('/assets/spalshscreen.mp4', '/assets/new spalsh.mp4') OR value IS NULL OR value = '')`
+  );
+
+  // Upgrade legacy footer_logo paths to the new EST. 2026 SMOL logo
+  await run(
+    `UPDATE store_settings
+     SET value = '/assets/smol-logo-main.png'
+     WHERE \`key\` = 'footer_logo'
+       AND (value LIKE '/assets/smol-logo%' OR value IS NULL OR value = '')`
   );
 
   // Seed initial curated customer reviews when reviews table is empty

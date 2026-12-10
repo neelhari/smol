@@ -14,21 +14,17 @@ export default function Footer() {
   return (
     <footer className="bg-white text-stone-charcoal pt-12 sm:pt-16 pb-24 md:pb-12 border-t border-warm-cream">
       <div className="max-w-7xl mx-auto px-6 sm:px-10">
-        {/* Elevated Centered Brand Hero (Matches Image 3, White Background + Burgundy Transparent Logo) */}
+        {/* Elevated Centered Brand Hero (White Background + Transparent Logo) */}
         <div className="flex flex-col items-center text-center pb-10 sm:pb-14">
-          <span className="text-[10px] sm:text-[11px] uppercase tracking-[0.28em] text-rustic font-medium mb-4 sm:mb-5">
-            {storeSettings.footer_est || 'Est. 2026'}
-          </span>
-
-          {/* Wide, unboxed transparent SMOL logo — blends directly onto white so it reads as elevated lettering */}
+          {/* Wide, unboxed transparent SMOL logo — blends directly onto white */}
           <div
             onClick={() => setCurrentView('home')}
             className="cursor-pointer select-none transition-opacity hover:opacity-90"
           >
             <img
-              src={storeSettings.footer_logo || '/assets/smol-logo-with-tagline-transparent.png'}
-              alt={storeSettings.store_name || 'SMOL — Beauty Beyond Trends'}
-              className="w-[260px] sm:w-[420px] md:w-[520px] h-auto object-contain block mx-auto"
+              src={storeSettings.footer_logo || '/assets/smol-logo-main.png'}
+              alt={storeSettings.store_name || 'SMOL — Things That Stay'}
+              className="w-[240px] sm:w-[360px] md:w-[440px] h-auto object-contain block mx-auto"
               loading="lazy"
             />
           </div>

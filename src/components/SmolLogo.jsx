@@ -1,16 +1,16 @@
 import React from 'react';
 
-export default function SmolLogo({ className = 'h-9 sm:h-11', onClick }) {
+export default function SmolLogo({ className = 'h-10 sm:h-12', onClick }) {
   return (
-    <div 
+    <div
       onClick={onClick}
       className={`inline-flex items-center cursor-pointer select-none transition-transform active:scale-95 ${className}`}
     >
-      {/* 100% Transparent, flush-trimmed SMOL logo with tagline, optimized for high legibility */}
+      {/* 100% Transparent, flush-trimmed EST. 2026 SMOL logo */}
       <img
-        src="/assets/smol-logo-with-tagline-transparent.png"
-        alt="SMOL - BEAUTY BEYOND TRENDS"
-        className="h-full w-auto object-contain block drop-shadow-2xs"
+        src="/assets/smol-logo-main.png"
+        alt="SMOL — Things That Stay"
+        className="h-full w-auto object-contain block"
         loading="eager"
       />
     </div>

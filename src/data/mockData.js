@@ -475,7 +475,7 @@ export const INITIAL_SETTINGS = {
   footer_est: 'Est. 2026',
   footer_quote: 'Minimal pieces, made to be lived in.',
   footer_copyright: '© 2026 SMOL',
-  footer_logo: '/assets/smol-logo-with-tagline-transparent.png',
+  footer_logo: '/assets/smol-logo-main.png',
 };
 
 export const MOCK_USER = {
