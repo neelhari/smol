@@ -1,6 +1,6 @@
 import React from 'react';
 
-export default function SmolLogo({ className = 'h-10 sm:h-12', onClick }) {
+export default function SmolLogo({ className = 'h-11 sm:h-14', onClick }) {
   return (
     <div
       onClick={onClick}
