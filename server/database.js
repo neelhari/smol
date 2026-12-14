@@ -1,7 +1,8 @@
 import mysql from 'mysql2/promise';
+import crypto from 'crypto';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { hashPassword, normalizeEmail } from './auth.js';
+import { hashPassword, normalizeEmail, setRuntimeAuthSecret } from './auth.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -190,6 +191,15 @@ export async function initDatabase() {
         );
       `);
 
+      await mysqlPool.query(`
+        CREATE TABLE IF NOT EXISTS razorpay_intents (
+          razorpay_order_id VARCHAR(191) PRIMARY KEY,
+          expected_amount_paise INT NOT NULL,
+          used TINYINT DEFAULT 0,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+      `);
+
       // Safe migrations for existing MySQL tables
       const mysqlMigrations = [
         "ALTER TABLE products ADD COLUMN weight_kg DOUBLE DEFAULT 0.15",
@@ -205,12 +215,14 @@ export async function initDatabase() {
         "ALTER TABLE orders ADD COLUMN razorpay_order_id VARCHAR(100)",
         "ALTER TABLE orders ADD COLUMN razorpay_payment_id VARCHAR(100)",
         "ALTER TABLE orders ADD COLUMN razorpay_signature VARCHAR(255)",
+        "ALTER TABLE password_resets ADD COLUMN attempts INT DEFAULT 0",
+        "CREATE UNIQUE INDEX idx_orders_razorpay_payment_id ON orders (razorpay_payment_id)",
       ];
       for (const sql of mysqlMigrations) {
         try {
           await mysqlPool.query(sql);
         } catch (err) {
-          if (err.code !== 'ER_DUP_FIELDNAME') {
+          if (err.code !== 'ER_DUP_FIELDNAME' && err.code !== 'ER_DUP_KEYNAME') {
             console.warn('MySQL migration note:', err.message);
           }
         }
@@ -363,6 +375,13 @@ export async function initDatabase() {
           created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
           updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
         );
+
+        CREATE TABLE IF NOT EXISTS razorpay_intents (
+          razorpay_order_id TEXT PRIMARY KEY,
+          expected_amount_paise INTEGER NOT NULL,
+          used INTEGER DEFAULT 0,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
       `);
 
       // Safe migrations for existing SQLite tables
@@ -380,6 +399,8 @@ export async function initDatabase() {
         "ALTER TABLE orders ADD COLUMN razorpay_order_id TEXT",
         "ALTER TABLE orders ADD COLUMN razorpay_payment_id TEXT",
         "ALTER TABLE orders ADD COLUMN razorpay_signature TEXT",
+        "ALTER TABLE password_resets ADD COLUMN attempts INTEGER DEFAULT 0",
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_razorpay_payment_id ON orders (razorpay_payment_id)",
       ];
       for (const sql of sqliteMigrations) {
         try {
@@ -845,5 +866,21 @@ export async function seedDatabaseIfEmpty() {
       ['admin-primary', 'SMOL Store Owner', adminEmail, hashPassword(adminPassword)]
     );
     console.log(`Seeded primary admin account: ${adminEmail}`);
+  }
+
+  // Persist a strong server signing secret in DB when AUTH_SECRET env var is omitted
+  if (!process.env.AUTH_SECRET || String(process.env.AUTH_SECRET).trim().length < 16) {
+    const existingSecretRow = await get(
+      "SELECT value FROM store_settings WHERE `key` = '_internal_auth_secret'"
+    );
+    let dbSecret = existingSecretRow?.value ? String(existingSecretRow.value).trim() : '';
+    if (dbSecret.length < 16) {
+      dbSecret = crypto.randomBytes(48).toString('hex');
+      await run('REPLACE INTO store_settings (`key`, value) VALUES (?, ?)', [
+        '_internal_auth_secret',
+        dbSecret,
+      ]);
+    }
+    setRuntimeAuthSecret(dbSecret);
   }
 }

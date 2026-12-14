@@ -23,7 +23,8 @@ dist-ssr
 *.sln
 *.sw?
 
-# SQLite WAL
+# SQLite DB & WAL
+smol_database.db
 smol_database.db-shm
 smol_database.db-wal
 

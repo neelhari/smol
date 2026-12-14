@@ -79,7 +79,9 @@ export default function HomeView() {
     setReviewLocation('');
     setReviewComment('');
     setIsReviewFormOpen(false);
-    setReviewSuccess('Thank you! Your review has been added below.');
+    setReviewSuccess(
+      res.message || 'Thank you! Your review has been submitted and will appear after moderation.'
+    );
   };
 
   // Filter banners dynamically from Database
@@ -126,6 +128,9 @@ export default function HomeView() {
 
   return (
     <div className="space-y-8 sm:space-y-12 bg-white">
+      <h1 className="sr-only">
+        SMOL — Everyday Anti-Tarnish 316L Stainless Steel &amp; Fine Jewellery
+      </h1>
       {/* 1. TOP HERO BANNER — UNIFORM FULL-BLEED PEEK CAROUSEL WITH MOBILE TOUCH SWIPE */}
       {currentHero && (() => {
         const totalHero = heroBanners.length;

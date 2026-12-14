@@ -20,6 +20,11 @@ import {
   hashResetCode,
   verifyResetCode,
   sanitizeUser,
+  CUSTOMER_COOKIE_NAME,
+  ADMIN_COOKIE_NAME,
+  parseCookies,
+  setSessionCookie,
+  clearSessionCookie,
 } from './auth.js';
 import { isSmtpConfigured, sendPasswordResetEmail } from './mailer.js';
 import {
@@ -36,6 +41,7 @@ import {
   getRazorpayKeyId,
   createRazorpayOrder,
   verifyRazorpaySignature,
+  fetchRazorpayPayment,
 } from './razorpay.js';
 
 async function getActivePickupSetting() {
@@ -66,28 +72,105 @@ function safeJsonParse(raw, fallback) {
   }
 }
 
-const adminLoginAttempts = new Map();
-const ADMIN_LOGIN_WINDOW_MS = 15 * 60 * 1000;
-const MAX_ADMIN_LOGIN_ATTEMPTS = 10;
+function sendServerError(res, context, error) {
+  console.error(`${context}:`, error);
+  return res.status(500).json({ error: 'An internal server error occurred. Please try again.' });
+}
 
-function checkAdminLoginRateLimit(ip) {
-  const key = ip || 'unknown';
-  const now = Date.now();
-  const entry = adminLoginAttempts.get(key);
-  if (!entry || now - entry.windowStart > ADMIN_LOGIN_WINDOW_MS) {
-    adminLoginAttempts.set(key, { count: 1, windowStart: now });
+function createRateLimiter({ windowMs, max }) {
+  const attempts = new Map();
+  return (key) => {
+    const k = String(key || 'unknown');
+    const now = Date.now();
+    const entry = attempts.get(k);
+    if (!entry || now - entry.windowStart > windowMs) {
+      attempts.set(k, { count: 1, windowStart: now });
+      return true;
+    }
+    if (entry.count >= max) {
+      return false;
+    }
+    entry.count += 1;
     return true;
+  };
+}
+
+const adminLoginLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
+const authLoginLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 15 });
+const authRegisterLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
+const forgotPasswordLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 5 });
+const resetPasswordLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
+
+function detectMediaMagicBytes(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 12) return null;
+  // JPEG: FF D8 FF
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+    return { kind: 'image', mime: 'image/jpeg', ext: '.jpg' };
   }
-  if (entry.count >= MAX_ADMIN_LOGIN_ATTEMPTS) {
-    return false;
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    buf[0] === 0x89 &&
+    buf[1] === 0x50 &&
+    buf[2] === 0x4e &&
+    buf[3] === 0x47 &&
+    buf[4] === 0x0d &&
+    buf[5] === 0x0a &&
+    buf[6] === 0x1a &&
+    buf[7] === 0x0a
+  ) {
+    return { kind: 'image', mime: 'image/png', ext: '.png' };
   }
-  entry.count += 1;
-  return true;
+  // GIF: GIF87a / GIF89a
+  const head6 = buf.slice(0, 6).toString('ascii');
+  if (head6 === 'GIF87a' || head6 === 'GIF89a') {
+    return { kind: 'image', mime: 'image/gif', ext: '.gif' };
+  }
+  // WebP: RIFF....WEBP
+  if (
+    buf.slice(0, 4).toString('ascii') === 'RIFF' &&
+    buf.slice(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return { kind: 'image', mime: 'image/webp', ext: '.webp' };
+  }
+  // MP4 / MOV: ftyp at offset 4..8
+  if (buf.slice(4, 8).toString('ascii') === 'ftyp') {
+    return { kind: 'video', mime: 'video/mp4', ext: '.mp4' };
+  }
+  // WebM / EBML: 1A 45 DF A3
+  if (buf[0] === 0x1a && buf[1] === 0x45 && buf[2] === 0xdf && buf[3] === 0xa3) {
+    return { kind: 'video', mime: 'video/webm', ext: '.webm' };
+  }
+  return null;
+}
+
+function validateWebsiteCustomerDetails({ customerName, customerEmail, customerPhone, deliveryAddress }) {
+  const name = String(customerName || '').trim();
+  const email = normalizeEmail(customerEmail);
+  const phoneDigits = String(customerPhone || '').replace(/\D/g, '');
+  const addrLine = String(deliveryAddress?.line1 || '').trim();
+  const city = String(deliveryAddress?.city || '').trim();
+  const pincode = String(deliveryAddress?.pincode || '').replace(/\D/g, '');
+
+  if (!name) return 'Customer full name is required';
+  if (!email || !isValidEmail(email)) return 'A valid customer email address is required';
+  if (phoneDigits.length < 10 || phoneDigits.length > 15) {
+    return 'A valid 10 to 15 digit customer phone number is required';
+  }
+  if (!addrLine || !city || pincode.length !== 6) {
+    return 'Complete delivery address (street, city, and 6-digit pincode) is required';
+  }
+  return null;
+}
+
+function getRequestClientKey(req) {
+  return req.ip || req.headers['x-forwarded-for'] || 'unknown';
 }
 
 async function getAuthenticatedAdmin(req) {
+  const cookies = parseCookies(req.headers.cookie);
   const authHeader = req.headers.authorization || '';
-  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const token = cookies[ADMIN_COOKIE_NAME] || bearerToken;
   if (!token) return null;
   const payload = verifyAdminToken(token);
   if (!payload?.sub) return null;
@@ -107,7 +190,7 @@ async function requireAdmin(req, res, next) {
     req.admin = admin;
     next();
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    return sendServerError(res, 'Admin auth error', error);
   }
 }
 
@@ -116,9 +199,37 @@ const __dirname = path.dirname(__filename);
 
 const app = express();
 const PORT = process.env.PORT || 5000;
+app.set('trust proxy', 1);
+
+const EXTRA_ALLOWED_ORIGINS = String(process.env.ALLOWED_ORIGINS || '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+const BASE_ALLOWED_ORIGINS = new Set([
+  'https://smolshop.in',
+  'https://www.smolshop.in',
+  'http://smolshop.in',
+  'http://www.smolshop.in',
+  ...EXTRA_ALLOWED_ORIGINS,
+]);
 
 // Middleware
-app.use(cors());
+app.use(
+  cors({
+    credentials: true,
+    origin(origin, callback) {
+      if (!origin) return callback(null, true);
+      if (BASE_ALLOWED_ORIGINS.has(origin)) return callback(null, true);
+      if (
+        process.env.NODE_ENV !== 'production' &&
+        /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)
+      ) {
+        return callback(null, true);
+      }
+      return callback(Object.assign(new Error('CORS origin not allowed'), { status: 403 }));
+    },
+  })
+);
 app.use(express.json());
 app.use('/api', (req, res, next) => {
   if (!req.path.startsWith('/media/')) {
@@ -129,10 +240,18 @@ app.use('/api', (req, res, next) => {
   next();
 });
 
-// Legacy static uploads directory (kept only to serve historical files if any exist on disk)
+// Legacy static uploads directory (kept only to serve historical files safely)
 const uploadsDir = path.join(__dirname, '..', 'public', 'uploads');
 if (fs.existsSync(uploadsDir)) {
-  app.use('/uploads', express.static(uploadsDir));
+  app.use(
+    '/uploads',
+    express.static(uploadsDir, {
+      setHeaders(res) {
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+      },
+    })
+  );
 }
 
 // Multer Memory Storage Configuration (all uploads are processed in RAM & stored directly in DB)
@@ -140,10 +259,20 @@ const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 15 * 1024 * 1024 }, // 15MB limit
   fileFilter: (req, file, cb) => {
-    if (file.mimetype.startsWith('image/') || file.mimetype.startsWith('video/')) {
+    const allowedMimes = new Set([
+      'image/jpeg',
+      'image/jpg',
+      'image/png',
+      'image/webp',
+      'image/gif',
+      'video/mp4',
+      'video/quicktime',
+      'video/webm',
+    ]);
+    if (allowedMimes.has(String(file.mimetype || '').toLowerCase())) {
       cb(null, true);
     } else {
-      cb(new Error('Only image and video files are allowed!'), false);
+      cb(new Error('Only JPEG, PNG, WebP, GIF, MP4, and WebM files are allowed!'), false);
     }
   },
 });
@@ -164,7 +293,8 @@ app.get('/api/health', async (req, res) => {
     await get('SELECT 1 as ok');
     res.json({ ok: true, db: useMySQL ? 'mysql' : 'sqlite' });
   } catch (error) {
-    res.status(500).json({ ok: false, db: useMySQL ? 'mysql' : 'sqlite', error: error.message });
+    console.error('Health check failed:', error);
+    res.status(500).json({ ok: false, db: useMySQL ? 'mysql' : 'sqlite' });
   }
 });
 
@@ -173,8 +303,7 @@ app.get('/api/health', async (req, res) => {
 // ==========================================
 app.post('/api/admin/login', async (req, res) => {
   try {
-    const clientIp = req.ip || req.headers['x-forwarded-for'] || 'unknown';
-    if (!checkAdminLoginRateLimit(String(clientIp))) {
+    if (!adminLoginLimiter(getRequestClientKey(req))) {
       return res.status(429).json({
         error: 'Too many login attempts. Please wait 15 minutes before trying again.',
       });
@@ -192,8 +321,9 @@ app.post('/api/admin/login', async (req, res) => {
     }
 
     const token = signAdminToken(admin);
+    setSessionCookie(res, req, ADMIN_COOKIE_NAME, token, 7 * 24 * 60 * 60);
     res.json({
-      token,
+      authenticated: true,
       admin: {
         id: admin.id,
         name: admin.name,
@@ -202,9 +332,13 @@ app.post('/api/admin/login', async (req, res) => {
       },
     });
   } catch (error) {
-    console.error('Admin login error:', error);
-    res.status(500).json({ error: error.message });
+    return sendServerError(res, 'Admin login error', error);
   }
+});
+
+app.post('/api/admin/logout', (req, res) => {
+  clearSessionCookie(res, req, ADMIN_COOKIE_NAME);
+  res.json({ success: true });
 });
 
 app.get('/api/admin/me', requireAdmin, async (req, res) => {
@@ -236,13 +370,12 @@ app.put('/api/admin/password', requireAdmin, async (req, res) => {
 
     res.json({ success: true, message: 'Admin password updated successfully' });
   } catch (error) {
-    console.error('Admin password update error:', error);
-    res.status(500).json({ error: error.message });
+    return sendServerError(res, 'Admin password update error', error);
   }
 });
 
 // ==========================================
-// 1. IMAGE / VIDEO UPLOAD ENDPOINT (RAM + Sharp Optimization -> DB)
+// 1. IMAGE / VIDEO UPLOAD ENDPOINT (Magic-Byte Verified + RAM + Sharp Optimization -> DB)
 // ==========================================
 app.post('/api/upload', requireAdmin, uploadSingleImage, async (req, res) => {
   try {
@@ -250,18 +383,23 @@ app.post('/api/upload', requireAdmin, uploadSingleImage, async (req, res) => {
       return res.status(400).json({ error: 'No image or video file uploaded' });
     }
 
+    const detected = detectMediaMagicBytes(req.file.buffer);
+    if (!detected) {
+      return res.status(400).json({
+        error: 'Unsupported or invalid file format. Only JPEG, PNG, WebP, GIF, MP4, and WebM files are allowed.',
+      });
+    }
+
     const origExt = path.extname(req.file.originalname || '');
-    const cleanBase = path
-      .basename(req.file.originalname || 'upload', origExt)
-      .replace(/[^a-zA-Z0-9_-]/g, '') || 'media';
-    const isSvg = req.file.mimetype === 'image/svg+xml';
-    const isImage = req.file.mimetype.startsWith('image/');
+    const cleanBase =
+      path.basename(req.file.originalname || 'upload', origExt).replace(/[^a-zA-Z0-9_-]/g, '') ||
+      'media';
 
     let finalBuffer = req.file.buffer;
-    let finalMime = req.file.mimetype || 'application/octet-stream';
-    let finalExt = origExt || (isImage ? '.webp' : '.mp4');
+    let finalMime = detected.mime;
+    let finalExt = detected.ext;
 
-    if (isImage && !isSvg) {
+    if (detected.kind === 'image') {
       try {
         finalBuffer = await sharp(req.file.buffer)
           .rotate()
@@ -271,7 +409,7 @@ app.post('/api/upload', requireAdmin, uploadSingleImage, async (req, res) => {
         finalMime = 'image/webp';
         finalExt = '.webp';
       } catch (sharpErr) {
-        console.warn('Sharp optimization skipped, storing original image buffer:', sharpErr.message);
+        console.warn('Sharp optimization skipped, storing verified image buffer:', sharpErr.message);
       }
     }
 
@@ -298,8 +436,7 @@ app.post('/api/upload', requireAdmin, uploadSingleImage, async (req, res) => {
       bytes: finalBuffer.length,
     });
   } catch (error) {
-    console.error('Upload error:', error);
-    res.status(500).json({ error: error.message || 'Failed to upload media' });
+    return sendServerError(res, 'Upload error', error);
   }
 });
 
@@ -310,10 +447,13 @@ app.get('/api/media/:id', async (req, res) => {
       return res.status(404).json({ error: 'Media file not found' });
     }
     res.set('Content-Type', row.mimetype || 'application/octet-stream');
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.set('Content-Security-Policy', "default-src 'none'; sandbox");
+    res.set('Content-Disposition', 'inline');
     res.set('Cache-Control', 'public, max-age=31536000, immutable');
     res.send(Buffer.from(row.data));
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    return sendServerError(res, 'Media fetch error', error);
   }
 });
 
@@ -325,7 +465,7 @@ app.get('/api/banners', async (req, res) => {
     const banners = await query('SELECT * FROM banners ORDER BY sort_order ASC');
     res.json(banners);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    return sendServerError(res, 'Banners fetch error', error);
   }
 });
 
@@ -362,7 +502,7 @@ app.put('/api/banners/:id', requireAdmin, async (req, res) => {
     if (!updated) return res.status(404).json({ error: 'Banner not found' });
     res.json(updated);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    return sendServerError(res, 'Update banner error', error);
   }
 });
 
@@ -389,7 +529,7 @@ app.post('/api/banners', requireAdmin, async (req, res) => {
     const created = await get('SELECT * FROM banners WHERE id = ?', [id]);
     res.status(201).json(created);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    return sendServerError(res, 'Create banner error', error);
   }
 });
 
@@ -398,7 +538,7 @@ app.delete('/api/banners/:id', requireAdmin, async (req, res) => {
     await run('DELETE FROM banners WHERE id = ?', [req.params.id]);
     res.json({ success: true });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    return sendServerError(res, 'Delete banner error', error);
   }
 });
 
@@ -426,7 +566,7 @@ app.get('/api/products', async (req, res) => {
     }));
     res.json(products);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    return sendServerError(res, 'Fetch products error', error);
   }
 });
 
@@ -496,8 +636,7 @@ app.post('/api/products', requireAdmin, async (req, res) => {
     const created = await get('SELECT * FROM products WHERE id = ?', [id]);
     res.status(201).json(created);
   } catch (error) {
-    console.error('Create product error:', error);
-    res.status(500).json({ error: error.message });
+    return sendServerError(res, 'Create product error', error);
   }
 });
 
@@ -577,7 +716,7 @@ app.put('/api/products/:id', requireAdmin, async (req, res) => {
     if (!updated) return res.status(404).json({ error: 'Product not found' });
     res.json(updated);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    return sendServerError(res, 'Update product error', error);
   }
 });
 
@@ -587,7 +726,7 @@ app.delete('/api/products/:id', requireAdmin, async (req, res) => {
     await run('DELETE FROM products WHERE id = ?', [id]);
     res.json({ success: true, message: 'Product deleted' });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    return sendServerError(res, 'Delete product error', error);
   }
 });
 
@@ -617,7 +756,7 @@ app.get('/api/categories', async (req, res) => {
     });
     res.json(enriched);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    return sendServerError(res, 'Fetch categories error', error);
   }
 });
 
@@ -649,7 +788,7 @@ app.post('/api/categories', requireAdmin, async (req, res) => {
     const created = await get('SELECT * FROM categories WHERE id = ?', [finalId]);
     res.status(201).json({ ...created, itemCount: Number(created.item_count || 0) });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    return sendServerError(res, 'Create category error', error);
   }
 });
 
@@ -671,7 +810,7 @@ app.put('/api/categories/:id', requireAdmin, async (req, res) => {
     if (!updated) return res.status(404).json({ error: 'Category not found' });
     res.json(updated);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    return sendServerError(res, 'Update category error', error);
   }
 });
 
@@ -689,7 +828,7 @@ app.delete('/api/categories/:id', requireAdmin, async (req, res) => {
     await run('DELETE FROM categories WHERE id = ?', [req.params.id]);
     res.json({ success: true });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    return sendServerError(res, 'Delete category error', error);
   }
 });
 
@@ -804,7 +943,7 @@ app.get('/api/orders', requireAdmin, async (req, res) => {
     }));
     res.json(orders);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    return sendServerError(res, 'Fetch orders error', error);
   }
 });
 
@@ -814,29 +953,49 @@ async function computeOrderBreakdown({ items, couponCode, deliveryAddress, payme
   const verifiedItems = [];
   const packedItems = [];
   for (const it of items) {
-    const qty = Math.max(1, parseInt(it.quantity || 1, 10));
+    const qty = parseInt(it.quantity ?? 1, 10);
+    if (!Number.isInteger(qty) || qty < 1 || qty > 50) {
+      throw Object.assign(new Error('Item quantity must be between 1 and 50'), { status: 400 });
+    }
     const prodId = it.product?.id || it.id;
     const dbProd = prodId
       ? await get(
-          'SELECT id, name, price, weight_kg, length_cm, breadth_cm, height_cm FROM products WHERE id = ?',
+          'SELECT id, name, price, stock_quantity, weight_kg, length_cm, breadth_cm, height_cm FROM products WHERE id = ?',
           [prodId]
         )
       : null;
-    const unitPrice = dbProd ? Number(dbProd.price) : Math.max(0, Number(it.price || it.product?.price || 0));
-    serverSubtotal += Math.round(unitPrice) * qty;
+    if (!prodId || !dbProd) {
+      throw Object.assign(
+        new Error('One or more items in your cart are not available in our catalog.'),
+        { status: 400 }
+      );
+    }
+    const availableStock = Number(dbProd.stock_quantity || 0);
+    if (availableStock < qty) {
+      throw Object.assign(
+        new Error(
+          availableStock <= 0
+            ? `"${dbProd.name}" is currently out of stock.`
+            : `Only ${availableStock} unit(s) of "${dbProd.name}" left in stock.`
+        ),
+        { status: 409 }
+      );
+    }
+    const unitPrice = Math.round(Number(dbProd.price));
+    serverSubtotal += unitPrice * qty;
     verifiedItems.push({
-      id: prodId || null,
-      name: dbProd ? dbProd.name : (it.name || it.product?.name || 'Jewellery Item'),
-      price: Math.round(unitPrice),
+      id: dbProd.id,
+      name: dbProd.name,
+      price: unitPrice,
       size: it.size || null,
       quantity: qty,
     });
     packedItems.push({
       quantity: qty,
-      weight_kg: dbProd?.weight_kg ?? 0.15,
-      length_cm: dbProd?.length_cm ?? 12,
-      breadth_cm: dbProd?.breadth_cm ?? 10,
-      height_cm: dbProd?.height_cm ?? 5,
+      weight_kg: dbProd.weight_kg ?? 0.15,
+      length_cm: dbProd.length_cm ?? 12,
+      breadth_cm: dbProd.breadth_cm ?? 10,
+      height_cm: dbProd.height_cm ?? 5,
     });
   }
 
@@ -909,83 +1068,108 @@ async function saveOrderToDb({
   breakdown,
 }) {
   const isWebsiteOrder = normalizedSource === 'website';
-  const orderId = 'SMOL-' + Math.floor(1000 + Math.random() * 9000);
+  const datePart = new Date().toISOString().slice(2, 10).replace(/-/g, '');
+  const orderId = `SMOL-${datePart}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
   const createdAt = new Date().toISOString().slice(0, 19).replace('T', ' ');
 
-  let shiprocketOrderId = null;
-  let shiprocketShipmentId = null;
+  const cleanName = String(customerName || '').trim() || (isWebsiteOrder ? '' : 'WhatsApp / Store Customer');
+  const cleanEmail = normalizeEmail(customerEmail);
+  const cleanPhone = String(customerPhone || '').trim();
 
-  if (isWebsiteOrder && isShiprocketConfigured()) {
-    try {
-      const srResult = await createShiprocketAdhocOrder({
-        orderId,
-        orderDate: createdAt,
-        customerName: customerName || 'Guest Customer',
-        customerEmail: customerEmail || 'customer@smolshop.in',
-        customerPhone: customerPhone || '9603563863',
-        deliveryAddress: deliveryAddress || {},
-        items: breakdown.verifiedItems,
-        paymentMethod: paymentMethod || 'UPI',
-        subtotal: breakdown.serverSubtotal,
-        discount: breakdown.serverDiscount,
-        shipping: breakdown.serverShipping,
-        packageDimensions: breakdown.packageDimensions,
-        pickupLocationOverride: breakdown.pickupOverride,
-      });
-      shiprocketOrderId = srResult.shiprocketOrderId;
-      shiprocketShipmentId = srResult.shiprocketShipmentId;
-    } catch (srErr) {
-      console.error('Shiprocket create order error (order still saved):', srErr.message);
-    }
-  }
-
-  await run(
-    `INSERT INTO orders (
-      id, customer_name, customer_email, customer_phone, delivery_address,
-      items, subtotal, discount, shipping, total, payment_method, status,
-      order_source, shiprocket_order_id, shiprocket_shipment_id, shiprocket_courier,
-      payment_status, razorpay_order_id, razorpay_payment_id, razorpay_signature, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Confirmed', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      orderId,
-      customerName || 'Guest Customer',
-      customerEmail || 'customer@smolshop.in',
-      customerPhone || '9603563863',
-      JSON.stringify(deliveryAddress || {}),
-      JSON.stringify(breakdown.verifiedItems),
-      breakdown.serverSubtotal,
-      breakdown.serverDiscount,
-      breakdown.serverShipping,
-      breakdown.serverTotal,
-      paymentMethod || 'UPI',
-      normalizedSource,
-      shiprocketOrderId,
-      shiprocketShipmentId,
-      breakdown.estimatedCourierName,
-      paymentStatus,
-      razorpayOrderId,
-      razorpayPaymentId,
-      razorpaySignature,
-      createdAt,
-    ]
-  );
-
-  for (const it of breakdown.verifiedItems) {
-    if (it.id) {
-      await run(
+  // Atomically reserve/decrement stock BEFORE creating order or dispatching to Shiprocket
+  const decrementedItems = [];
+  try {
+    for (const it of breakdown.verifiedItems) {
+      if (!it.id) continue;
+      const updateRes = await run(
         `UPDATE products
-         SET stock_quantity = CASE WHEN stock_quantity > ? THEN stock_quantity - ? ELSE 0 END
-         WHERE id = ?`,
-        [it.quantity, it.quantity, it.id]
+         SET stock_quantity = stock_quantity - ?
+         WHERE id = ? AND stock_quantity >= ?`,
+        [it.quantity, it.id, it.quantity]
       );
+      const changed = Number(updateRes?.affectedRows ?? updateRes?.changes ?? 0);
+      if (changed !== 1) {
+        throw Object.assign(
+          new Error(`"${it.name}" no longer has enough stock available.`),
+          { status: 409 }
+        );
+      }
+      decrementedItems.push(it);
     }
+
+    let shiprocketOrderId = null;
+    let shiprocketShipmentId = null;
+
+    if (isWebsiteOrder && isShiprocketConfigured()) {
+      try {
+        const srResult = await createShiprocketAdhocOrder({
+          orderId,
+          orderDate: createdAt,
+          customerName: cleanName,
+          customerEmail: cleanEmail,
+          customerPhone: cleanPhone,
+          deliveryAddress: deliveryAddress || {},
+          items: breakdown.verifiedItems,
+          paymentMethod: paymentMethod || 'UPI',
+          subtotal: breakdown.serverSubtotal,
+          discount: breakdown.serverDiscount,
+          shipping: breakdown.serverShipping,
+          packageDimensions: breakdown.packageDimensions,
+          pickupLocationOverride: breakdown.pickupOverride,
+        });
+        shiprocketOrderId = srResult.shiprocketOrderId;
+        shiprocketShipmentId = srResult.shiprocketShipmentId;
+      } catch (srErr) {
+        console.error('Shiprocket create order error (order still saved):', srErr.message);
+      }
+    }
+
+    await run(
+      `INSERT INTO orders (
+        id, customer_name, customer_email, customer_phone, delivery_address,
+        items, subtotal, discount, shipping, total, payment_method, status,
+        order_source, shiprocket_order_id, shiprocket_shipment_id, shiprocket_courier,
+        payment_status, razorpay_order_id, razorpay_payment_id, razorpay_signature, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Confirmed', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        orderId,
+        cleanName,
+        cleanEmail,
+        cleanPhone,
+        JSON.stringify(deliveryAddress || {}),
+        JSON.stringify(breakdown.verifiedItems),
+        breakdown.serverSubtotal,
+        breakdown.serverDiscount,
+        breakdown.serverShipping,
+        breakdown.serverTotal,
+        paymentMethod || 'UPI',
+        normalizedSource,
+        shiprocketOrderId,
+        shiprocketShipmentId,
+        breakdown.estimatedCourierName,
+        paymentStatus,
+        razorpayOrderId,
+        razorpayPaymentId,
+        razorpaySignature,
+        createdAt,
+      ]
+    );
+  } catch (err) {
+    // Roll back stock decrements if order insertion failed
+    for (const rev of decrementedItems) {
+      await run('UPDATE products SET stock_quantity = stock_quantity + ? WHERE id = ?', [
+        rev.quantity,
+        rev.id,
+      ]).catch(() => {});
+    }
+    throw err;
   }
 
   const created = await get('SELECT * FROM orders WHERE id = ?', [orderId]);
   return {
     ...created,
-    deliveryAddress: JSON.parse(created.delivery_address),
-    items: JSON.parse(created.items),
+    deliveryAddress: safeJsonParse(created.delivery_address, {}),
+    items: safeJsonParse(created.items, []),
   };
 }
 
@@ -1027,6 +1211,13 @@ app.post('/api/payment/razorpay/create-order', async (req, res) => {
       notes: { source: 'website' },
     });
 
+    const createdAt = new Date().toISOString().slice(0, 19).replace('T', ' ');
+    const expectedPaise = Math.round(breakdown.serverTotal * 100);
+    await run(
+      'INSERT INTO razorpay_intents (razorpay_order_id, expected_amount_paise, used, created_at) VALUES (?, ?, 0, ?)',
+      [rzpOrder.id, expectedPaise, createdAt]
+    );
+
     res.json({
       keyId: getRazorpayKeyId(),
       razorpayOrderId: rzpOrder.id,
@@ -1041,12 +1232,15 @@ app.post('/api/payment/razorpay/create-order', async (req, res) => {
       },
     });
   } catch (error) {
-    console.error('Razorpay create-order error:', error);
-    res.status(500).json({ error: error.message });
+    if (error.status) {
+      return res.status(error.status).json({ error: error.message });
+    }
+    return sendServerError(res, 'Razorpay create-order error', error);
   }
 });
 
 app.post('/api/payment/razorpay/verify-and-place', async (req, res) => {
+  let claimedIntentId = null;
   try {
     const {
       razorpay_order_id,
@@ -1068,6 +1262,16 @@ app.post('/api/payment/razorpay/verify-and-place', async (req, res) => {
       return res.status(400).json({ error: 'Order must contain at least one item' });
     }
 
+    const contactErr = validateWebsiteCustomerDetails({
+      customerName,
+      customerEmail,
+      customerPhone,
+      deliveryAddress,
+    });
+    if (contactErr) {
+      return res.status(400).json({ error: contactErr });
+    }
+
     const isValid = verifyRazorpaySignature({
       razorpay_order_id,
       razorpay_payment_id,
@@ -1077,6 +1281,14 @@ app.post('/api/payment/razorpay/verify-and-place', async (req, res) => {
       return res.status(400).json({ error: 'Payment verification failed: invalid Razorpay signature' });
     }
 
+    const existingOrder = await get(
+      'SELECT id FROM orders WHERE razorpay_payment_id = ? OR razorpay_order_id = ? LIMIT 1',
+      [razorpay_payment_id, razorpay_order_id]
+    );
+    if (existingOrder) {
+      return res.status(409).json({ error: 'This payment has already been used for an order.' });
+    }
+
     const breakdown = await computeOrderBreakdown({
       items,
       couponCode,
@@ -1084,6 +1296,42 @@ app.post('/api/payment/razorpay/verify-and-place', async (req, res) => {
       paymentMethod: paymentMethod || 'RAZORPAY',
       isWebsiteOrder: true,
     });
+    const expectedPaise = Math.round(breakdown.serverTotal * 100);
+
+    const intent = await get('SELECT * FROM razorpay_intents WHERE razorpay_order_id = ?', [
+      razorpay_order_id,
+    ]);
+    if (!intent) {
+      return res.status(400).json({ error: 'Unknown Razorpay order session. Please restart checkout.' });
+    }
+    if (Number(intent.used) === 1) {
+      return res.status(409).json({ error: 'This payment order has already been completed.' });
+    }
+    if (Number(intent.expected_amount_paise) !== expectedPaise) {
+      return res.status(400).json({ error: 'Payment amount does not match your current cart total.' });
+    }
+
+    const payment = await fetchRazorpayPayment(razorpay_payment_id);
+    const payStatus = String(payment.status || '').toLowerCase();
+    if (
+      payment.order_id !== razorpay_order_id ||
+      String(payment.currency || '').toUpperCase() !== 'INR' ||
+      Number(payment.amount) !== expectedPaise ||
+      (payStatus !== 'captured' && payStatus !== 'authorized')
+    ) {
+      return res.status(400).json({
+        error: 'Verified Razorpay payment amount or status does not match this order.',
+      });
+    }
+
+    const claimRes = await run(
+      'UPDATE razorpay_intents SET used = 1 WHERE razorpay_order_id = ? AND used = 0',
+      [razorpay_order_id]
+    );
+    if (Number(claimRes?.affectedRows ?? claimRes?.changes ?? 0) !== 1) {
+      return res.status(409).json({ error: 'This payment has already been claimed.' });
+    }
+    claimedIntentId = razorpay_order_id;
 
     const savedOrder = await saveOrderToDb({
       customerName,
@@ -1101,8 +1349,13 @@ app.post('/api/payment/razorpay/verify-and-place', async (req, res) => {
 
     res.status(201).json(savedOrder);
   } catch (error) {
-    console.error('Razorpay verify-and-place error:', error);
-    res.status(500).json({ error: error.message });
+    if (claimedIntentId) {
+      await run('UPDATE razorpay_intents SET used = 0 WHERE razorpay_order_id = ?', [claimedIntentId]).catch(() => {});
+    }
+    if (error.status) {
+      return res.status(error.status).json({ error: error.message });
+    }
+    return sendServerError(res, 'Razorpay verify-and-place error', error);
   }
 });
 
@@ -1132,6 +1385,18 @@ app.post('/api/orders', async (req, res) => {
           : 'whatsapp'
         : 'website';
     const isWebsiteOrder = normalizedSource === 'website';
+
+    if (isWebsiteOrder) {
+      const contactErr = validateWebsiteCustomerDetails({
+        customerName,
+        customerEmail,
+        customerPhone,
+        deliveryAddress,
+      });
+      if (contactErr) {
+        return res.status(400).json({ error: contactErr });
+      }
+    }
 
     const breakdown = await computeOrderBreakdown({
       items,
@@ -1164,8 +1429,10 @@ app.post('/api/orders', async (req, res) => {
 
     res.status(201).json(savedOrder);
   } catch (error) {
-    console.error('Create order error:', error);
-    res.status(500).json({ error: error.message });
+    if (error.status) {
+      return res.status(error.status).json({ error: error.message });
+    }
+    return sendServerError(res, 'Create order error', error);
   }
 });
 
@@ -1178,7 +1445,7 @@ app.put('/api/orders/:id/status', requireAdmin, async (req, res) => {
     if (!updated) return res.status(404).json({ error: 'Order not found' });
     res.json(updated);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    return sendServerError(res, 'Update order status error', error);
   }
 });
 
@@ -1190,26 +1457,29 @@ app.get('/api/settings', async (req, res) => {
     const rows = await query('SELECT * FROM store_settings');
     const settings = {};
     for (const r of rows) {
-      settings[r.key] = r.value;
+      if (!String(r.key || '').startsWith('_internal_')) {
+        settings[r.key] = r.value;
+      }
     }
     res.json(settings);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    return sendServerError(res, 'Fetch settings error', error);
   }
 });
 
 app.put('/api/settings', requireAdmin, async (req, res) => {
   try {
-    const entries = Object.entries(req.body);
+    const entries = Object.entries(req.body || {});
     for (const [k, v] of entries) {
+      if (String(k || '').startsWith('_internal_')) continue;
       await run('REPLACE INTO store_settings (`key`, value) VALUES (?, ?)', [k, String(v)]);
     }
-    if (req.body.shiprocket_pickup_location !== undefined) {
+    if (req.body?.shiprocket_pickup_location !== undefined) {
       clearPickupCache();
     }
     res.json({ success: true, message: 'Settings saved' });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    return sendServerError(res, 'Save settings error', error);
   }
 });
 
@@ -1245,7 +1515,7 @@ app.get('/api/shiprocket/pickups', requireAdmin, async (req, res) => {
       locations,
     });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    return sendServerError(res, 'Shiprocket pickup list error', error);
   }
 });
 
@@ -1262,7 +1532,7 @@ app.put('/api/shiprocket/pickups/active', requireAdmin, async (req, res) => {
     clearPickupCache();
     res.json({ success: true, activePickupLocation: cleanName });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    return sendServerError(res, 'Shiprocket active pickup update error', error);
   }
 });
 
@@ -1318,7 +1588,10 @@ app.post('/api/shiprocket/pickups', requireAdmin, async (req, res) => {
     });
   } catch (error) {
     const isValidation = /required|valid/i.test(error.message);
-    res.status(isValidation ? 400 : 500).json({ error: error.message });
+    if (isValidation) {
+      return res.status(400).json({ error: error.message });
+    }
+    return sendServerError(res, 'Add Shiprocket pickup error', error);
   }
 });
 
@@ -1330,7 +1603,7 @@ app.get('/api/coupons', async (req, res) => {
     const rows = await query('SELECT * FROM coupons ORDER BY created_at DESC');
     res.json(rows);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    return sendServerError(res, 'Fetch coupons error', error);
   }
 });
 
@@ -1365,7 +1638,7 @@ app.post('/api/coupons', requireAdmin, async (req, res) => {
     const created = await get('SELECT * FROM coupons WHERE id = ?', [id]);
     res.status(201).json(created);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    return sendServerError(res, 'Create coupon error', error);
   }
 });
 
@@ -1394,7 +1667,7 @@ app.put('/api/coupons/:id', requireAdmin, async (req, res) => {
     if (!updated) return res.status(404).json({ error: 'Coupon not found' });
     res.json(updated);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    return sendServerError(res, 'Update coupon error', error);
   }
 });
 
@@ -1403,7 +1676,7 @@ app.delete('/api/coupons/:id', requireAdmin, async (req, res) => {
     await run('DELETE FROM coupons WHERE id = ?', [req.params.id]);
     res.json({ success: true });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    return sendServerError(res, 'Delete coupon error', error);
   }
 });
 
@@ -1431,7 +1704,7 @@ app.post('/api/coupons/validate', async (req, res) => {
 
     res.json({ valid: true, coupon, discount });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    return sendServerError(res, 'Validate coupon error', error);
   }
 });
 
@@ -1452,7 +1725,7 @@ app.get('/api/stats', requireAdmin, async (req, res) => {
       lowStockCount: Number(lowStockRow?.count || 0),
     });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    return sendServerError(res, 'Fetch stats error', error);
   }
 });
 
@@ -1460,8 +1733,10 @@ app.get('/api/stats', requireAdmin, async (req, res) => {
 // 9. CUSTOMER AUTHENTICATION & FORGOT PASSWORD API
 // ==========================================
 async function getAuthenticatedUser(req) {
+  const cookies = parseCookies(req.headers.cookie);
   const authHeader = req.headers.authorization || '';
-  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const token = cookies[CUSTOMER_COOKIE_NAME] || bearerToken;
   if (!token) return null;
   const payload = verifySessionToken(token);
   if (!payload?.sub) return null;
@@ -1471,6 +1746,12 @@ async function getAuthenticatedUser(req) {
 
 app.post('/api/auth/register', async (req, res) => {
   try {
+    if (!authRegisterLimiter(getRequestClientKey(req))) {
+      return res.status(429).json({
+        error: 'Too many signup attempts. Please wait a few minutes before trying again.',
+      });
+    }
+
     const { email, password, phone, name } = req.body || {};
     const cleanEmail = normalizeEmail(email);
 
@@ -1504,15 +1785,21 @@ app.post('/api/auth/register', async (req, res) => {
 
     const created = await get('SELECT * FROM users WHERE id = ?', [userId]);
     const token = signSessionToken(created);
-    res.status(201).json({ token, user: sanitizeUser(created) });
+    setSessionCookie(res, req, CUSTOMER_COOKIE_NAME, token, 30 * 24 * 60 * 60);
+    res.status(201).json({ user: sanitizeUser(created) });
   } catch (error) {
-    console.error('Register error:', error);
-    res.status(500).json({ error: error.message });
+    return sendServerError(res, 'Register error', error);
   }
 });
 
 app.post('/api/auth/login', async (req, res) => {
   try {
+    if (!authLoginLimiter(getRequestClientKey(req))) {
+      return res.status(429).json({
+        error: 'Too many login attempts. Please wait 15 minutes before trying again.',
+      });
+    }
+
     const { email, password } = req.body || {};
     const cleanEmail = normalizeEmail(email);
 
@@ -1526,11 +1813,16 @@ app.post('/api/auth/login', async (req, res) => {
     }
 
     const token = signSessionToken(user);
-    res.json({ token, user: sanitizeUser(user) });
+    setSessionCookie(res, req, CUSTOMER_COOKIE_NAME, token, 30 * 24 * 60 * 60);
+    res.json({ user: sanitizeUser(user) });
   } catch (error) {
-    console.error('Login error:', error);
-    res.status(500).json({ error: error.message });
+    return sendServerError(res, 'Login error', error);
   }
+});
+
+app.post('/api/auth/logout', (req, res) => {
+  clearSessionCookie(res, req, CUSTOMER_COOKIE_NAME);
+  res.json({ success: true });
 });
 
 app.get('/api/auth/me', async (req, res) => {
@@ -1541,7 +1833,7 @@ app.get('/api/auth/me', async (req, res) => {
     }
     res.json({ user: sanitizeUser(user) });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    return sendServerError(res, 'Fetch customer profile error', error);
   }
 });
 
@@ -1578,7 +1870,7 @@ app.put('/api/auth/profile', async (req, res) => {
     const updated = await get('SELECT * FROM users WHERE id = ?', [user.id]);
     res.json({ user: sanitizeUser(updated) });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    return sendServerError(res, 'Update customer profile error', error);
   }
 });
 
@@ -1593,39 +1885,40 @@ app.get('/api/auth/orders', async (req, res) => {
       'SELECT * FROM orders WHERE LOWER(customer_email) = ? ORDER BY created_at DESC',
       [normalizeEmail(user.email)]
     );
-    const orders = rawOrders.map((o) => {
-      let deliveryAddress = {};
-      let items = [];
-      try {
-        deliveryAddress = JSON.parse(o.delivery_address || '{}');
-      } catch {
-        deliveryAddress = {};
-      }
-      try {
-        items = JSON.parse(o.items || '[]');
-      } catch {
-        items = [];
-      }
-      return { ...o, deliveryAddress, items };
-    });
+    const orders = rawOrders.map((o) => ({
+      ...o,
+      deliveryAddress: safeJsonParse(o.delivery_address, {}),
+      items: safeJsonParse(o.items, []),
+    }));
     res.json(orders);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    return sendServerError(res, 'Fetch customer orders error', error);
   }
 });
 
 app.post('/api/auth/forgot-password', async (req, res) => {
   try {
+    if (!forgotPasswordLimiter(getRequestClientKey(req))) {
+      return res.status(429).json({
+        error: 'Too many password reset requests. Please wait 15 minutes before trying again.',
+      });
+    }
+
     const cleanEmail = normalizeEmail(req.body?.email);
     if (!cleanEmail || !isValidEmail(cleanEmail)) {
       return res.status(400).json({ error: 'Please enter a valid registered email address' });
     }
 
+    const genericSuccess = {
+      success: true,
+      email: cleanEmail,
+      message:
+        'If an account exists with this registered email address, a 6-digit reset code has been sent.',
+    };
+
     const user = await get('SELECT id, name, email FROM users WHERE LOWER(email) = ?', [cleanEmail]);
     if (!user) {
-      return res.status(404).json({
-        error: 'No account found with this email address. Only your registered email can be used for forgot password.',
-      });
+      return res.json(genericSuccess);
     }
 
     await run('UPDATE password_resets SET used = 1 WHERE user_id = ? AND used = 0', [user.id]);
@@ -1637,19 +1930,14 @@ app.post('/api/auth/forgot-password', async (req, res) => {
     const resetId = `rst-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
 
     await run(
-      `INSERT INTO password_resets (id, user_id, email, code_hash, expires_at, used, created_at)
-       VALUES (?, ?, ?, ?, ?, 0, ?)`,
+      `INSERT INTO password_resets (id, user_id, email, code_hash, expires_at, used, attempts, created_at)
+       VALUES (?, ?, ?, ?, ?, 0, 0, ?)`,
       [resetId, user.id, normalizeEmail(user.email), codeHash, expiresAt, createdAt]
     );
 
     if (isSmtpConfigured()) {
       await sendPasswordResetEmail({ to: user.email, code, name: user.name });
-      return res.json({
-        success: true,
-        delivery: 'email',
-        email: normalizeEmail(user.email),
-        message: 'A 6-digit reset code has been sent to your registered email address.',
-      });
+      return res.json({ ...genericSuccess, delivery: 'email' });
     }
 
     if (useMySQL || process.env.NODE_ENV === 'production') {
@@ -1665,16 +1953,22 @@ app.post('/api/auth/forgot-password', async (req, res) => {
       success: true,
       delivery: 'dev-console',
       email: normalizeEmail(user.email),
-      message: 'SMTP is not configured locally. A 6-digit reset code was logged to the local server console.',
+      message:
+        'If an account exists with this registered email address, a 6-digit reset code was logged to the local server console.',
     });
   } catch (error) {
-    console.error('Forgot password error:', error);
-    res.status(500).json({ error: error.message });
+    return sendServerError(res, 'Forgot password error', error);
   }
 });
 
 app.post('/api/auth/reset-password', async (req, res) => {
   try {
+    if (!resetPasswordLimiter(getRequestClientKey(req))) {
+      return res.status(429).json({
+        error: 'Too many reset attempts. Please wait 15 minutes before trying again.',
+      });
+    }
+
     const { email, code, newPassword } = req.body || {};
     const cleanEmail = normalizeEmail(email);
     const cleanCode = String(code || '').trim();
@@ -1691,7 +1985,7 @@ app.post('/api/auth/reset-password', async (req, res) => {
 
     const user = await get('SELECT * FROM users WHERE LOWER(email) = ?', [cleanEmail]);
     if (!user) {
-      return res.status(404).json({ error: 'No account found with this email address.' });
+      return res.status(400).json({ error: 'Invalid or expired reset code' });
     }
 
     const resetRow = await get(
@@ -1702,11 +1996,22 @@ app.post('/api/auth/reset-password', async (req, res) => {
       [user.id, cleanEmail]
     );
 
-    if (
-      !resetRow ||
-      new Date(resetRow.expires_at).getTime() <= Date.now() ||
-      !verifyResetCode(cleanCode, resetRow.code_hash)
-    ) {
+    if (!resetRow || new Date(resetRow.expires_at).getTime() <= Date.now()) {
+      return res.status(400).json({ error: 'Invalid or expired reset code' });
+    }
+
+    const currentAttempts = Number(resetRow.attempts || 0);
+    if (currentAttempts >= 5) {
+      await run('UPDATE password_resets SET used = 1 WHERE id = ?', [resetRow.id]);
+      return res.status(400).json({ error: 'Too many failed verification attempts. Please request a new reset code.' });
+    }
+
+    if (!verifyResetCode(cleanCode, resetRow.code_hash)) {
+      const nextAttempts = currentAttempts + 1;
+      await run(
+        'UPDATE password_resets SET attempts = ?, used = CASE WHEN ? >= 5 THEN 1 ELSE used END WHERE id = ?',
+        [nextAttempts, nextAttempts, resetRow.id]
+      );
       return res.status(400).json({ error: 'Invalid or expired reset code' });
     }
 
@@ -1724,13 +2029,12 @@ app.post('/api/auth/reset-password', async (req, res) => {
       message: 'Password reset successful. Please sign in with your new password.',
     });
   } catch (error) {
-    console.error('Reset password error:', error);
-    res.status(500).json({ error: error.message });
+    return sendServerError(res, 'Reset password error', error);
   }
 });
 
 // ==========================================
-// 10. CUSTOMER REVIEWS API (Public Read + Registered-User Write)
+// 10. CUSTOMER REVIEWS API (Public Read + Moderated Write)
 // ==========================================
 app.get('/api/reviews', async (req, res) => {
   try {
@@ -1742,7 +2046,7 @@ app.get('/api/reviews', async (req, res) => {
     );
     res.json(rows);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    return sendServerError(res, 'Fetch reviews error', error);
   }
 });
 
@@ -1770,37 +2074,47 @@ app.post('/api/reviews', async (req, res) => {
 
     const cleanTitle = String(title || '').trim().slice(0, 100);
     const cleanLocation = String(location || '').trim().slice(0, 80);
-    const customerName =
-      String(user.name || '').trim() || normalizeEmail(user.email).split('@')[0];
+    const cleanUserEmail = normalizeEmail(user.email);
+    const customerName = String(user.name || '').trim() || cleanUserEmail.split('@')[0];
     const reviewId = `rev-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
     const nowSql = new Date().toISOString().slice(0, 19).replace('T', ' ');
 
+    const purchaseRow = await get(
+      "SELECT id FROM orders WHERE LOWER(customer_email) = ? AND status != 'Cancelled' LIMIT 1",
+      [cleanUserEmail]
+    );
+    const isVerifiedBuyer = purchaseRow ? 1 : 0;
+
     await run(
       `INSERT INTO reviews (id, user_id, customer_name, customer_email, location, rating, title, comment, is_verified, is_approved, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
       [
         reviewId,
         user.id,
         customerName,
-        normalizeEmail(user.email),
+        cleanUserEmail,
         cleanLocation || null,
         numRating,
         cleanTitle || null,
         cleanComment,
+        isVerifiedBuyer,
         nowSql,
       ]
     );
 
     const created = await get(
-      `SELECT id, customer_name, location, rating, title, comment, is_verified, created_at
+      `SELECT id, customer_name, location, rating, title, comment, is_verified, is_approved, created_at
        FROM reviews
        WHERE id = ?`,
       [reviewId]
     );
-    res.status(201).json(created);
+    res.status(201).json({
+      ...created,
+      pendingModeration: true,
+      message: 'Thank you! Your review has been submitted and will appear after moderation.',
+    });
   } catch (error) {
-    console.error('Create review error:', error);
-    res.status(500).json({ error: error.message });
+    return sendServerError(res, 'Create review error', error);
   }
 });
 
@@ -1812,7 +2126,7 @@ app.get('/api/admin/reviews', requireAdmin, async (req, res) => {
     const rows = await query('SELECT * FROM reviews ORDER BY created_at DESC');
     res.json(rows);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    return sendServerError(res, 'Admin reviews list error', error);
   }
 });
 
@@ -1834,7 +2148,7 @@ app.put('/api/admin/reviews/:id', requireAdmin, async (req, res) => {
     if (!updated) return res.status(404).json({ error: 'Review not found' });
     res.json(updated);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    return sendServerError(res, 'Admin review update error', error);
   }
 });
 
@@ -1843,7 +2157,7 @@ app.delete('/api/admin/reviews/:id', requireAdmin, async (req, res) => {
     await run('DELETE FROM reviews WHERE id = ?', [req.params.id]);
     res.json({ success: true });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    return sendServerError(res, 'Admin review delete error', error);
   }
 });
 
@@ -1880,7 +2194,7 @@ app.get('/api/admin/customers', requireAdmin, async (req, res) => {
     });
     res.json(enriched);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    return sendServerError(res, 'Admin customers list error', error);
   }
 });
 
@@ -1899,7 +2213,12 @@ if (fs.existsSync(distDir)) {
 // JSON error middleware
 app.use((err, req, res, _next) => {
   console.error('Unhandled API error:', err);
-  res.status(err.status || 500).json({ error: err.message || 'Internal server error' });
+  const status = err?.status && err.status < 500 ? err.status : 500;
+  const message =
+    status < 500
+      ? err.message || 'Request rejected'
+      : 'An internal server error occurred. Please try again.';
+  res.status(status).json({ error: message });
 });
 
 // Initialize DB schema/seeds before accepting traffic

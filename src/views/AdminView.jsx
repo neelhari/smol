@@ -32,8 +32,6 @@ import {
 import { useShop } from '../context/ShopContext';
 import SmolLogo from '../components/SmolLogo';
 
-const ADMIN_TOKEN_KEY = 'smol_admin_token';
-
 const BANNER_GROUPS = [
   { id: 'all', label: 'All Banners' },
   { id: 'hero', label: 'Homepage Hero' },
@@ -55,11 +53,8 @@ const BANNER_TYPE_LABELS = {
 export default function AdminView() {
   const { setCurrentView, showToast, refreshData } = useShop();
 
-  const [adminToken, setAdminToken] = useState(() =>
-    typeof window !== 'undefined' ? window.localStorage.getItem(ADMIN_TOKEN_KEY) || '' : ''
-  );
   const [adminUser, setAdminUser] = useState(null);
-  const [authChecking, setAuthChecking] = useState(Boolean(adminToken));
+  const [authChecking, setAuthChecking] = useState(true);
   const [loginForm, setLoginForm] = useState({ email: '', password: '' });
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginError, setLoginError] = useState('');
@@ -157,28 +152,21 @@ export default function AdminView() {
   });
 
   const clearAdminSession = useCallback((message = '') => {
-    if (typeof window !== 'undefined') {
-      window.localStorage.removeItem(ADMIN_TOKEN_KEY);
-    }
-    setAdminToken('');
     setAdminUser(null);
     if (message) setLoginError(message);
   }, []);
 
   const adminFetch = useCallback(
-    async (url, options = {}, tokenOverride = null) => {
-      const token = tokenOverride ?? adminToken;
+    async (url, options = {}) => {
       const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
       const headers = {
         ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
         ...(options.headers || {}),
       };
-      if (token) {
-        headers.Authorization = `Bearer ${token}`;
-      }
 
       const res = await fetch(url, {
         cache: 'no-store',
+        credentials: 'same-origin',
         ...options,
         headers,
       });
@@ -189,13 +177,13 @@ export default function AdminView() {
 
       return res;
     },
-    [adminToken, clearAdminSession]
+    [clearAdminSession]
   );
 
   const safeFetch = useCallback(
-    async (url, fallback, tokenOverride = null) => {
+    async (url, fallback) => {
       try {
-        const res = await adminFetch(url, {}, tokenOverride);
+        const res = await adminFetch(url, {});
         const data = await res.json().catch(() => null);
         if (!res.ok) return { ok: false, status: res.status, error: data?.error || 'Request failed', data: fallback };
         return { ok: true, status: res.status, data };
@@ -206,114 +194,108 @@ export default function AdminView() {
     [adminFetch]
   );
 
-  const fetchShiprocketPickups = useCallback(
-    async (tokenOverride = null) => {
-      setLoadingPickups(true);
-      try {
-        const res = await adminFetch('/api/shiprocket/pickups', {}, tokenOverride);
-        const data = await res.json().catch(() => null);
-        if (res.ok && data) {
-          setPickupData({
-            configured: Boolean(data.configured),
-            activePickupLocation: data.activePickupLocation || 'Primary',
-            source: data.source || 'env',
-            envFallback: data.envFallback || 'Primary',
-            locations: Array.isArray(data.locations) ? data.locations : [],
-          });
-        }
-      } catch {
-        // Non-blocking fallback
-      } finally {
-        setLoadingPickups(false);
+  const fetchShiprocketPickups = useCallback(async () => {
+    setLoadingPickups(true);
+    try {
+      const res = await adminFetch('/api/shiprocket/pickups', {});
+      const data = await res.json().catch(() => null);
+      if (res.ok && data) {
+        setPickupData({
+          configured: Boolean(data.configured),
+          activePickupLocation: data.activePickupLocation || 'Primary',
+          source: data.source || 'env',
+          envFallback: data.envFallback || 'Primary',
+          locations: Array.isArray(data.locations) ? data.locations : [],
+        });
       }
-    },
-    [adminFetch]
-  );
+    } catch {
+      // Non-blocking fallback
+    } finally {
+      setLoadingPickups(false);
+    }
+  }, [adminFetch]);
 
-  const fetchAllData = useCallback(
-    async (tokenOverride = null) => {
-      setLoadingData(true);
-      setDbError('');
-      try {
-        const [
-          healthRes,
-          statsRes,
-          bansRes,
-          prodsRes,
-          ordsRes,
-          setsRes,
-          catsRes,
-          cpnsRes,
-          revsRes,
-          custRes,
-        ] = await Promise.all([
-          safeFetch('/api/health', null, tokenOverride),
-          safeFetch('/api/stats', null, tokenOverride),
-          safeFetch('/api/banners', null, tokenOverride),
-          safeFetch('/api/products', null, tokenOverride),
-          safeFetch('/api/orders', null, tokenOverride),
-          safeFetch('/api/settings', null, tokenOverride),
-          safeFetch('/api/categories', null, tokenOverride),
-          safeFetch('/api/coupons', null, tokenOverride),
-          safeFetch('/api/admin/reviews', null, tokenOverride),
-          safeFetch('/api/admin/customers', null, tokenOverride),
-        ]);
+  const fetchAllData = useCallback(async () => {
+    setLoadingData(true);
+    setDbError('');
+    try {
+      const [
+        healthRes,
+        statsRes,
+        bansRes,
+        prodsRes,
+        ordsRes,
+        setsRes,
+        catsRes,
+        cpnsRes,
+        revsRes,
+        custRes,
+      ] = await Promise.all([
+        safeFetch('/api/health', null),
+        safeFetch('/api/stats', null),
+        safeFetch('/api/banners', null),
+        safeFetch('/api/products', null),
+        safeFetch('/api/orders', null),
+        safeFetch('/api/settings', null),
+        safeFetch('/api/categories', null),
+        safeFetch('/api/coupons', null),
+        safeFetch('/api/admin/reviews', null),
+        safeFetch('/api/admin/customers', null),
+      ]);
 
-        const isLive = Boolean(healthRes.ok && healthRes.data?.ok);
-        if (isLive) {
-          setDbMode(healthRes.data.db || 'sqlite');
-          if (statsRes.ok && statsRes.data?.totalProducts !== undefined) setStats(statsRes.data);
-          if (bansRes.ok && Array.isArray(bansRes.data)) setBanners(bansRes.data);
-          if (prodsRes.ok && Array.isArray(prodsRes.data)) setProducts(prodsRes.data);
-          if (ordsRes.ok && Array.isArray(ordsRes.data)) setOrders(ordsRes.data);
-          if (setsRes.ok && setsRes.data && typeof setsRes.data === 'object') {
-            setSettings(setsRes.data);
-          }
-          if (catsRes.ok && Array.isArray(catsRes.data)) setCategories(catsRes.data);
-          if (cpnsRes.ok && Array.isArray(cpnsRes.data)) setCoupons(cpnsRes.data);
-          if (revsRes.ok && Array.isArray(revsRes.data)) setReviews(revsRes.data);
-          if (custRes.ok && Array.isArray(custRes.data)) setCustomers(custRes.data);
-
-          const failedAdminCall = [statsRes, ordsRes, revsRes, custRes].find((r) => !r.ok && r.status !== 401);
-          if (failedAdminCall) {
-            setDbError(`Partial sync warning: ${failedAdminCall.error}`);
-          }
-        } else {
-          setDbMode('offline');
-          setDbError(healthRes.data?.error || healthRes.error || 'Could not reach live database.');
+      const isLive = Boolean(healthRes.ok && healthRes.data?.ok);
+      if (isLive) {
+        setDbMode(healthRes.data.db || 'sqlite');
+        if (statsRes.ok && statsRes.data?.totalProducts !== undefined) setStats(statsRes.data);
+        if (bansRes.ok && Array.isArray(bansRes.data)) setBanners(bansRes.data);
+        if (prodsRes.ok && Array.isArray(prodsRes.data)) setProducts(prodsRes.data);
+        if (ordsRes.ok && Array.isArray(ordsRes.data)) setOrders(ordsRes.data);
+        if (setsRes.ok && setsRes.data && typeof setsRes.data === 'object') {
+          setSettings(setsRes.data);
         }
+        if (catsRes.ok && Array.isArray(catsRes.data)) setCategories(catsRes.data);
+        if (cpnsRes.ok && Array.isArray(cpnsRes.data)) setCoupons(cpnsRes.data);
+        if (revsRes.ok && Array.isArray(revsRes.data)) setReviews(revsRes.data);
+        if (custRes.ok && Array.isArray(custRes.data)) setCustomers(custRes.data);
 
-        fetchShiprocketPickups(tokenOverride);
-      } catch (err) {
-        console.error('Failed to load admin data:', err);
+        const failedAdminCall = [statsRes, ordsRes, revsRes, custRes].find((r) => !r.ok && r.status !== 401);
+        if (failedAdminCall) {
+          setDbError(`Partial sync warning: ${failedAdminCall.error}`);
+        }
+      } else {
         setDbMode('offline');
-        setDbError(err.message || 'Failed to sync with backend server');
-      } finally {
-        setLoadingData(false);
+        setDbError(healthRes.data?.error || healthRes.error || 'Could not reach live database.');
       }
-    },
-    [safeFetch, fetchShiprocketPickups]
-  );
+
+      fetchShiprocketPickups();
+    } catch (err) {
+      console.error('Failed to load admin data:', err);
+      setDbMode('offline');
+      setDbError(err.message || 'Failed to sync with backend server');
+    } finally {
+      setLoadingData(false);
+    }
+  }, [safeFetch, fetchShiprocketPickups]);
 
   useEffect(() => {
+    try {
+      window.localStorage.removeItem('smol_admin_token');
+    } catch {
+      // ignore
+    }
     let active = true;
     const verifySession = async () => {
-      if (!adminToken) {
-        setAuthChecking(false);
-        return;
-      }
-      setAuthChecking(true);
       try {
         const res = await fetch('/api/admin/me', {
           cache: 'no-store',
-          headers: { Authorization: `Bearer ${adminToken}` },
+          credentials: 'same-origin',
         });
         const data = await res.json().catch(() => null);
         if (!active) return;
         if (res.ok && data?.admin) {
           setAdminUser(data.admin);
           setAuthChecking(false);
-          await fetchAllData(adminToken);
+          await fetchAllData();
         } else {
           clearAdminSession();
           setAuthChecking(false);
@@ -327,7 +309,7 @@ export default function AdminView() {
     return () => {
       active = false;
     };
-  }, [adminToken, clearAdminSession, fetchAllData]);
+  }, [clearAdminSession, fetchAllData]);
 
   const handleAdminLogin = async (e) => {
     e.preventDefault();
@@ -336,21 +318,19 @@ export default function AdminView() {
     try {
       const res = await fetch('/api/admin/login', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(loginForm),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.token) {
+      if (!res.ok || !data.admin) {
         setLoginError(data.error || 'Invalid admin email or password');
         return;
       }
-      if (typeof window !== 'undefined') {
-        window.localStorage.setItem(ADMIN_TOKEN_KEY, data.token);
-      }
-      setAdminToken(data.token);
       setAdminUser(data.admin);
       setLoginForm({ email: '', password: '' });
       showToast('Signed in to SMOL Admin');
+      await fetchAllData();
     } catch {
       setLoginError('Unable to reach authentication server');
     } finally {
@@ -358,7 +338,12 @@ export default function AdminView() {
     }
   };
 
-  const handleAdminLogout = () => {
+  const handleAdminLogout = async () => {
+    try {
+      await fetch('/api/admin/logout', { method: 'POST', credentials: 'same-origin' });
+    } catch {
+      // ignore
+    }
     clearAdminSession('');
     showToast('Signed out of Admin');
   };
@@ -877,7 +862,7 @@ export default function AdminView() {
     );
   }
 
-  if (!adminToken || !adminUser) {
+  if (!adminUser) {
     return (
       <div className="min-h-screen bg-[#FAF9F7] flex items-center justify-center p-4 sm:p-6">
         <div className="w-full max-w-md bg-white rounded-3xl border border-warm-cream p-6 sm:p-8 shadow-soft space-y-6">
@@ -2196,12 +2181,20 @@ export default function AdminView() {
                       <label className="flex items-center gap-2 cursor-pointer font-semibold text-burgundy">
                         <input
                           type="checkbox"
-                          checked={String(settings.splash_enabled ?? 'true') !== 'false'}
+                          checked={
+                            String(settings.splash_enabled ?? '1') !== '0' &&
+                            String(settings.splash_enabled ?? '1') !== 'false'
+                          }
                           onChange={(e) =>
-                            setSettings({ ...settings, splash_enabled: e.target.checked ? 'true' : 'false' })
+                            setSettings({ ...settings, splash_enabled: e.target.checked ? '1' : '0' })
                           }
                         />
-                        <span>{String(settings.splash_enabled ?? 'true') !== 'false' ? 'Enabled' : 'Disabled'}</span>
+                        <span>
+                          {String(settings.splash_enabled ?? '1') !== '0' &&
+                          String(settings.splash_enabled ?? '1') !== 'false'
+                            ? 'Enabled'
+                            : 'Disabled'}
+                        </span>
                       </label>
                     </div>
                     <div>

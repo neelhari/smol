@@ -6,8 +6,6 @@ import {
   Tag,
   ArrowRight,
   ShoppingBag,
-  Sparkles,
-  Check,
   ChevronRight,
   ShieldCheck,
 } from 'lucide-react';

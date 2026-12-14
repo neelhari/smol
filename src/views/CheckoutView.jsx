@@ -19,7 +19,6 @@ export default function CheckoutView() {
     appliedCoupon,
     applyCouponCode,
     removeCoupon,
-    storeSettings,
     user,
     setCurrentView,
     showToast,
@@ -40,14 +39,17 @@ export default function CheckoutView() {
   const [stateName, setStateName] = useState(initialAddr.state || '');
   const [pincode, setPincode] = useState(initialAddr.pincode || '');
 
-  useEffect(() => {
-    if (!user) return;
-    const [uFirst, ...uRest] = (user.name || '').split(' ');
-    setEmail((prev) => prev || user.email || '');
-    setMobile((prev) => prev || user.phone || '');
-    setFirstName((prev) => prev || uFirst || '');
-    setLastName((prev) => prev || uRest.join(' ') || '');
-  }, [user]);
+  const [prevUserId, setPrevUserId] = useState(user?.id || null);
+  if ((user?.id || null) !== prevUserId) {
+    setPrevUserId(user?.id || null);
+    if (user) {
+      const [uFirst, ...uRest] = (user.name || '').split(' ');
+      if (!email && user.email) setEmail(user.email);
+      if (!mobile && user.phone) setMobile(user.phone);
+      if (!firstName && uFirst) setFirstName(uFirst);
+      if (!lastName && uRest.length > 0) setLastName(uRest.join(' '));
+    }
+  }
 
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState('upi');
   const [promoInput, setPromoInput] = useState('');
@@ -57,48 +59,53 @@ export default function CheckoutView() {
   const [shippingEstimate, setShippingEstimate] = useState(null);
   const [isEstimatingShipping, setIsEstimatingShipping] = useState(false);
 
+  const cleanPincode = String(pincode || '').replace(/\D/g, '');
+  const canEstimateShipping = cleanPincode.length === 6 && cart.length > 0;
+
   // Live Shiprocket rate estimation ONLY for online website orders when 6-digit pincode is entered
   useEffect(() => {
-    const cleanPin = String(pincode || '').replace(/\D/g, '');
-    if (cleanPin.length !== 6 || cart.length === 0) {
-      setShippingEstimate(null);
+    if (!canEstimateShipping) {
       return;
     }
 
     let cancelled = false;
-    setIsEstimatingShipping(true);
+    const estimateKey = `${cleanPincode}:${selectedPaymentMethod}`;
 
-    fetch('/api/shipping/estimate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        deliveryPincode: cleanPin,
-        items: cart.map((i) => ({ id: i.product.id, quantity: i.quantity, price: i.product.price })),
-        paymentMethod: selectedPaymentMethod.toUpperCase(),
-        orderSource: 'website',
-      }),
-    })
-      .then((res) => res.json())
-      .then((data) => {
+    const runEstimate = async () => {
+      setIsEstimatingShipping(true);
+      try {
+        const res = await fetch('/api/shipping/estimate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            deliveryPincode: cleanPincode,
+            items: cart.map((i) => ({ id: i.product.id, quantity: i.quantity, price: i.product.price })),
+            paymentMethod: selectedPaymentMethod.toUpperCase(),
+            orderSource: 'website',
+          }),
+        });
+        const data = await res.json();
         if (!cancelled && data && data.applicable) {
-          setShippingEstimate(data);
+          setShippingEstimate({ ...data, _key: estimateKey });
         }
-      })
-      .catch(() => {
+      } catch {
         if (!cancelled) setShippingEstimate(null);
-      })
-      .finally(() => {
+      } finally {
         if (!cancelled) setIsEstimatingShipping(false);
-      });
+      }
+    };
+
+    runEstimate();
 
     return () => {
       cancelled = true;
     };
-  }, [pincode, cart, selectedPaymentMethod]);
+  }, [canEstimateShipping, cleanPincode, cart, selectedPaymentMethod]);
 
+  const activeShippingEstimate = canEstimateShipping ? shippingEstimate : null;
   const effectiveShipping =
-    shippingEstimate && shippingEstimate.applicable
-      ? Number(shippingEstimate.rate || 0)
+    activeShippingEstimate && activeShippingEstimate.applicable
+      ? Number(activeShippingEstimate.rate || 0)
       : cartCalculations.shipping;
   const effectiveTotal = Math.max(
     0,
@@ -643,10 +650,10 @@ export default function CheckoutView() {
                   {isEstimatingShipping && (
                     <span className="block text-[10px] text-burgundy">Checking Shiprocket rate...</span>
                   )}
-                  {!isEstimatingShipping && shippingEstimate?.courierName && (
+                  {!isEstimatingShipping && activeShippingEstimate?.courierName && (
                     <span className="block text-[10px] text-rustic/80">
-                      {shippingEstimate.courierName}
-                      {shippingEstimate.etd ? ` • Est. ${shippingEstimate.etd}` : ''}
+                      {activeShippingEstimate.courierName}
+                      {activeShippingEstimate.etd ? ` • Est. ${activeShippingEstimate.etd}` : ''}
                     </span>
                   )}
                 </div>

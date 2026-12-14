@@ -104,3 +104,32 @@ export function verifyRazorpaySignature({ razorpay_order_id, razorpay_payment_id
 
   return crypto.timingSafeEqual(bufA, bufB);
 }
+
+export async function fetchRazorpayPayment(paymentId) {
+  const keyId = getRazorpayKeyId();
+  const keySecret = getRazorpayKeySecret();
+  if (!keyId || !keySecret) {
+    throw new Error('Razorpay API credentials are not configured');
+  }
+  const cleanId = String(paymentId || '').trim();
+  if (!cleanId) {
+    throw new Error('Razorpay payment ID is required');
+  }
+
+  const authHeader = 'Basic ' + Buffer.from(`${keyId}:${keySecret}`).toString('base64');
+  const res = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(cleanId)}`, {
+    method: 'GET',
+    headers: {
+      Authorization: authHeader,
+    },
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.id) {
+    const errMsg =
+      data?.error?.description || data?.message || `Razorpay payment lookup failed (${res.status})`;
+    throw new Error(errMsg);
+  }
+
+  return data;
+}

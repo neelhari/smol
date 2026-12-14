@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
 import {
   PRODUCTS,
   CATEGORIES,
@@ -20,10 +20,10 @@ export function ShopProvider({ children }) {
   const [categories, setCategories] = useState(CATEGORIES);
   const [banners, setBanners] = useState(INITIAL_BANNERS);
   const [coupons, setCoupons] = useState([]);
-  const [orders, setOrders] = useState([]);
+  const [orders] = useState([]);
   const [reviews, setReviews] = useState([]);
   const [storeSettings, setStoreSettings] = useState(INITIAL_SETTINGS);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading] = useState(false);
 
   // UI States
   const [showSplash, setShowSplash] = useState(true);
@@ -40,32 +40,19 @@ export function ShopProvider({ children }) {
   const [selectedAddressId, setSelectedAddressId] = useState('');
   const [userAddresses, setUserAddresses] = useState([]);
 
-  // Customer Authentication State
-  const [authToken, setAuthToken] = useState(() => {
-    try {
-      return localStorage.getItem('smol_auth_token') || '';
-    } catch {
-      return '';
-    }
-  });
+  // Customer Authentication State (backed by HttpOnly cookie)
   const [user, setUser] = useState(null);
   const [userOrders, setUserOrders] = useState([]);
-  const [authLoading, setAuthLoading] = useState(() => {
-    try {
-      return Boolean(localStorage.getItem('smol_auth_token'));
-    } catch {
-      return false;
-    }
-  });
+  const [authLoading, setAuthLoading] = useState(true);
 
-  const showToast = (msg) => {
+  const showToast = useCallback((msg) => {
     setToastMessage(msg);
     setTimeout(() => {
       setToastMessage(null);
     }, 2800);
-  };
+  }, []);
 
-  const loadDatabaseData = async () => {
+  const loadDatabaseData = useCallback(async () => {
     try {
       const fetchJson = async (url) => {
         try {
@@ -109,52 +96,37 @@ export function ShopProvider({ children }) {
         setReviews(revsRes);
       }
 
-      if (authToken) {
-        try {
-          const ordRes = await fetch('/api/auth/orders', {
-            cache: 'no-store',
-            headers: { Authorization: `Bearer ${authToken}` },
-          });
-          if (ordRes.ok) {
-            const myOrds = await ordRes.json();
-            if (Array.isArray(myOrds)) setUserOrders(myOrds);
-          }
-        } catch {
-          // Ignore auth orders sync error
+      try {
+        const ordRes = await fetch('/api/auth/orders', {
+          cache: 'no-store',
+          credentials: 'same-origin',
+        });
+        if (ordRes.ok) {
+          const myOrds = await ordRes.json();
+          if (Array.isArray(myOrds)) setUserOrders(myOrds);
         }
+      } catch {
+        // Ignore unauthenticated or offline order sync error
       }
     } catch (err) {
       console.warn('API sync silent fallback to built-in catalogue:', err);
     }
-  };
+  }, []);
 
-  const fetchAuthenticatedProfile = async (token) => {
-    if (!token) {
-      setUser(null);
-      setUserOrders([]);
-      setAuthLoading(false);
-      return;
-    }
-    setAuthLoading(true);
+  const fetchAuthenticatedProfile = useCallback(async () => {
     try {
       const [meRes, ordRes] = await Promise.all([
         fetch('/api/auth/me', {
           cache: 'no-store',
-          headers: { Authorization: `Bearer ${token}` },
+          credentials: 'same-origin',
         }),
         fetch('/api/auth/orders', {
           cache: 'no-store',
-          headers: { Authorization: `Bearer ${token}` },
+          credentials: 'same-origin',
         }),
       ]);
 
       if (meRes.status === 401) {
-        try {
-          localStorage.removeItem('smol_auth_token');
-        } catch {
-          // ignore
-        }
-        setAuthToken('');
         setUser(null);
         setUserOrders([]);
         return;
@@ -173,14 +145,19 @@ export function ShopProvider({ children }) {
     } finally {
       setAuthLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchAuthenticatedProfile(authToken);
-  }, [authToken]);
+    try {
+      localStorage.removeItem('smol_auth_token');
+    } catch {
+      // ignore
+    }
+    const bootstrap = async () => {
+      await Promise.all([fetchAuthenticatedProfile(), loadDatabaseData()]);
+    };
+    bootstrap();
 
-  useEffect(() => {
-    loadDatabaseData();
     let lastSyncAt = Date.now();
     const handleVisibility = () => {
       if (document.visibilityState === 'visible' && Date.now() - lastSyncAt > 15000) {
@@ -189,8 +166,10 @@ export function ShopProvider({ children }) {
       }
     };
     document.addEventListener('visibilitychange', handleVisibility);
-    return () => document.removeEventListener('visibilitychange', handleVisibility);
-  }, []);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [fetchAuthenticatedProfile, loadDatabaseData]);
 
   // Wishlist actions
   const toggleWishlist = (productId) => {
@@ -305,39 +284,23 @@ export function ShopProvider({ children }) {
       const res = await fetch('/api/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
         body: JSON.stringify(orderPayload),
       });
 
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        const saved = await res.json();
         setCart([]);
         setAppliedCoupon(null);
         await loadDatabaseData();
-        return saved;
+        return data;
       }
+      showToast(data?.error || 'Could not place your order. Please verify stock and details.');
+      return null;
     } catch {
-      // Offline fallback
+      showToast('Unable to reach server to place order. Please try again.');
+      return null;
     }
-
-    const fallbackOrder = {
-      id: 'SMOL-' + Math.floor(1000 + Math.random() * 9000),
-      customer_name: orderPayload.customerName,
-      customer_email: orderPayload.customerEmail,
-      customer_phone: orderPayload.customerPhone,
-      deliveryAddress: orderPayload.deliveryAddress,
-      items: orderPayload.items,
-      subtotal: cartCalculations.subtotal,
-      discount: cartCalculations.discount,
-      shipping: cartCalculations.shipping,
-      total: cartCalculations.total,
-      payment_method: orderPayload.paymentMethod,
-      status: 'Confirmed',
-      created_at: new Date().toISOString(),
-    };
-    setOrders((prev) => [fallbackOrder, ...prev]);
-    setCart([]);
-    setAppliedCoupon(null);
-    return fallbackOrder;
   };
 
   // Navigation helpers
@@ -412,19 +375,13 @@ export function ShopProvider({ children }) {
     await loadDatabaseData();
   };
 
-  // Auth Actions
-  const saveAuthSession = async (token, nextUser) => {
-    try {
-      localStorage.setItem('smol_auth_token', token);
-    } catch {
-      // ignore storage errors
-    }
-    setAuthToken(token);
+  // Auth Actions (backed by HttpOnly session cookies)
+  const saveAuthSession = async (nextUser) => {
     setUser(nextUser);
     try {
       const ordRes = await fetch('/api/auth/orders', {
         cache: 'no-store',
-        headers: { Authorization: `Bearer ${token}` },
+        credentials: 'same-origin',
       });
       if (ordRes.ok) {
         const myOrders = await ordRes.json();
@@ -440,13 +397,14 @@ export function ShopProvider({ children }) {
       const res = await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
         body: JSON.stringify({ email, password, phone, name }),
       });
       const data = await res.json();
       if (!res.ok) {
         return { ok: false, error: data.error || 'Could not create account' };
       }
-      await saveAuthSession(data.token, data.user);
+      await saveAuthSession(data.user);
       showToast(`Welcome to SMOL, ${data.user.name || data.user.email}!`);
       return { ok: true, user: data.user };
     } catch {
@@ -459,13 +417,14 @@ export function ShopProvider({ children }) {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
         body: JSON.stringify({ email, password }),
       });
       const data = await res.json();
       if (!res.ok) {
         return { ok: false, error: data.error || 'Invalid email or password' };
       }
-      await saveAuthSession(data.token, data.user);
+      await saveAuthSession(data.user);
       showToast(`Welcome back, ${data.user.name || data.user.email}`);
       return { ok: true, user: data.user };
     } catch {
@@ -473,13 +432,12 @@ export function ShopProvider({ children }) {
     }
   };
 
-  const logoutUser = () => {
+  const logoutUser = async () => {
     try {
-      localStorage.removeItem('smol_auth_token');
+      await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
     } catch {
       // ignore
     }
-    setAuthToken('');
     setUser(null);
     setUserOrders([]);
     showToast('Signed out of your account');
@@ -514,14 +472,12 @@ export function ShopProvider({ children }) {
   };
 
   const updateUserProfile = async ({ name, phone }) => {
-    if (!authToken) return { ok: false, error: 'Not authenticated' };
+    if (!user) return { ok: false, error: 'Not authenticated' };
     try {
       const res = await fetch('/api/auth/profile', {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${authToken}`,
-        },
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, phone }),
       });
       const data = await res.json();
@@ -537,25 +493,25 @@ export function ShopProvider({ children }) {
   };
 
   const submitWebsiteReview = async ({ rating, title, comment, location }) => {
-    if (!authToken) {
+    if (!user) {
       return { ok: false, error: 'Please sign in with a registered account to submit a review' };
     }
     try {
       const res = await fetch('/api/reviews', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${authToken}`,
-        },
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ rating, title, comment, location }),
       });
       const data = await res.json();
       if (!res.ok) {
         return { ok: false, error: data.error || 'Could not publish review' };
       }
-      setReviews((prev) => [data, ...prev]);
-      showToast('Thank you! Your review is now live.');
-      return { ok: true, review: data };
+      if (!data.pendingModeration) {
+        setReviews((prev) => [data, ...prev]);
+      }
+      showToast(data.message || 'Thank you! Your review has been submitted for approval.');
+      return { ok: true, review: data, message: data.message };
     } catch {
       return { ok: false, error: 'Unable to connect to server' };
     }
@@ -604,7 +560,6 @@ export function ShopProvider({ children }) {
         toastMessage,
         showToast,
         user,
-        authToken,
         authLoading,
         userOrders,
         registerUser,
@@ -625,6 +580,7 @@ export function ShopProvider({ children }) {
   );
 }
 
+// oxlint-disable-next-line react/only-export-components
 export function useShop() {
   const context = useContext(ShopContext);
   if (!context) {

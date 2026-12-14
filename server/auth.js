@@ -37,13 +37,79 @@ function loadEnvFile() {
 loadEnvFile();
 
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+let runtimeAuthSecret = '';
+
+export const CUSTOMER_COOKIE_NAME = 'smol_session';
+export const ADMIN_COOKIE_NAME = 'smol_admin_session';
+
+export function setRuntimeAuthSecret(secret) {
+  if (secret && String(secret).trim().length >= 16) {
+    runtimeAuthSecret = String(secret).trim();
+  }
+}
 
 function getAuthSecret() {
-  if (process.env.AUTH_SECRET && String(process.env.AUTH_SECRET).trim()) {
+  if (process.env.AUTH_SECRET && String(process.env.AUTH_SECRET).trim().length >= 16) {
     return String(process.env.AUTH_SECRET).trim();
   }
-  const seed = process.env.DB_PASSWORD || process.env.RAZORPAY_KEY_SECRET || 'smol-local-dev';
-  return crypto.createHash('sha256').update(`${seed}:smol-auth-v1`).digest('hex');
+  if (!runtimeAuthSecret) {
+    runtimeAuthSecret = crypto.randomBytes(48).toString('hex');
+  }
+  return runtimeAuthSecret;
+}
+
+export function parseCookies(cookieHeader) {
+  const cookies = {};
+  if (!cookieHeader || typeof cookieHeader !== 'string') return cookies;
+  for (const part of cookieHeader.split(';')) {
+    const eqIdx = part.indexOf('=');
+    if (eqIdx === -1) continue;
+    const key = part.slice(0, eqIdx).trim();
+    const val = part.slice(eqIdx + 1).trim();
+    if (!key) continue;
+    try {
+      cookies[key] = decodeURIComponent(val);
+    } catch {
+      cookies[key] = val;
+    }
+  }
+  return cookies;
+}
+
+function isHttpsRequest(req) {
+  if (!req) return false;
+  if (req.secure) return true;
+  const proto = String(req.headers?.['x-forwarded-proto'] || '').toLowerCase();
+  return proto.split(',')[0].trim() === 'https';
+}
+
+export function setSessionCookie(res, req, name, token, maxAgeSeconds) {
+  const parts = [
+    `${name}=${encodeURIComponent(token)}`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    `Max-Age=${Math.max(0, Math.floor(Number(maxAgeSeconds) || 0))}`,
+  ];
+  if (isHttpsRequest(req)) {
+    parts.push('Secure');
+  }
+  res.append('Set-Cookie', parts.join('; '));
+}
+
+export function clearSessionCookie(res, req, name) {
+  const parts = [
+    `${name}=`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    'Max-Age=0',
+    'Expires=Thu, 01 Jan 1970 00:00:00 GMT',
+  ];
+  if (isHttpsRequest(req)) {
+    parts.push('Secure');
+  }
+  res.append('Set-Cookie', parts.join('; '));
 }
 
 export function normalizeEmail(email) {
