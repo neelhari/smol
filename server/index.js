@@ -731,7 +731,7 @@ app.put('/api/products/:id', requireAdmin, async (req, res) => {
         images !== undefined ? JSON.stringify(images) : null,
         isBestseller !== undefined ? (isBestseller ? 1 : 0) : null,
         isNew !== undefined ? (isNew ? 1 : 0) : null,
-        stockQuantity !== undefined ? toFiniteInt(stockQuantity, null) : null,
+        stockQuantity !== undefined ? Math.max(0, toFiniteInt(stockQuantity, 0)) : null,
         weightKg !== undefined ? toFiniteFloat(weightKg, null) : null,
         lengthCm !== undefined ? toFiniteFloat(lengthCm, null) : null,
         breadthCm !== undefined ? toFiniteFloat(breadthCm, null) : null,

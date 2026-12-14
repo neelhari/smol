@@ -6,6 +6,7 @@ import {
   ShoppingBag,
   Settings,
   Plus,
+  Minus,
   Trash2,
   Edit,
   X,
@@ -186,6 +187,7 @@ export default function AdminView() {
   const [isNewProductModalOpen, setIsNewProductModalOpen] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [savingAction, setSavingAction] = useState(false);
+  const [stockSavingIds, setStockSavingIds] = useState({});
   const [modalError, setModalError] = useState('');
 
   const [newCouponForm, setNewCouponForm] = useState({
@@ -756,6 +758,64 @@ export default function AdminView() {
       showToast(msg);
     } finally {
       setSavingAction(false);
+    }
+  };
+
+  const handleAdjustProductStock = async (product, delta) => {
+    const current = Math.max(0, Number(product.stockQuantity ?? 0));
+    const nextStock = Math.max(0, current + delta);
+    if (nextStock === current || stockSavingIds[product.id]) return;
+
+    const applyStockToList = (list, targetStock) =>
+      list.map((p) =>
+        p.id === product.id ? { ...p, stockQuantity: targetStock, stock_quantity: targetStock } : p
+      );
+
+    setStockSavingIds((prev) => ({ ...prev, [product.id]: true }));
+    setProducts((prev) => {
+      const updated = applyStockToList(prev, nextStock);
+      setStats((s) => ({
+        ...s,
+        lowStockCount: updated.filter((item) => Number(item.stockQuantity ?? 0) <= 20).length,
+      }));
+      return updated;
+    });
+
+    try {
+      const res = await adminFetch(`/api/products/${product.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ stockQuantity: nextStock }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Failed to update stock');
+
+      const confirmedStock = Math.max(0, Number(data.stock_quantity ?? nextStock));
+      setProducts((prev) => {
+        const synced = applyStockToList(prev, confirmedStock);
+        setStats((s) => ({
+          ...s,
+          lowStockCount: synced.filter((item) => Number(item.stockQuantity ?? 0) <= 20).length,
+        }));
+        return synced;
+      });
+      showToast(`${product.name}: Stock updated to ${confirmedStock}`);
+      await refreshData();
+    } catch (err) {
+      setProducts((prev) => {
+        const reverted = applyStockToList(prev, current);
+        setStats((s) => ({
+          ...s,
+          lowStockCount: reverted.filter((item) => Number(item.stockQuantity ?? 0) <= 20).length,
+        }));
+        return reverted;
+      });
+      showToast(err.message || 'Error updating stock');
+    } finally {
+      setStockSavingIds((prev) => {
+        const next = { ...prev };
+        delete next[product.id];
+        return next;
+      });
     }
   };
 
@@ -1918,9 +1978,42 @@ export default function AdminView() {
                             </span>
                           </td>
                           <td className="py-3 px-3">
-                            <span className={(product.stockQuantity || 0) <= 20 ? 'text-burgundy font-bold' : ''}>
-                              {product.stockQuantity ?? 45} units
-                            </span>
+                            {(() => {
+                              const currentStock = Math.max(0, Number(product.stockQuantity ?? 0));
+                              const isSavingStock = Boolean(stockSavingIds[product.id]);
+                              const isLow = currentStock <= 20;
+                              return (
+                                <div className="inline-flex items-center gap-1 rounded-full bg-butter/60 border border-warm-cream px-1.5 py-1">
+                                  <button
+                                    type="button"
+                                    disabled={isSavingStock || currentStock <= 0}
+                                    onClick={() => handleAdjustProductStock(product, -1)}
+                                    aria-label={`Decrease stock for ${product.name}`}
+                                    title="Decrease stock by 1"
+                                    className="w-6 h-6 rounded-full bg-white hover:bg-butter border border-warm-cream text-stone-charcoal flex items-center justify-center transition disabled:opacity-40 disabled:cursor-not-allowed"
+                                  >
+                                    <Minus className="w-3 h-3" />
+                                  </button>
+                                  <span
+                                    className={`min-w-[2.2rem] text-center tabular-nums font-semibold ${
+                                      isLow ? 'text-burgundy font-bold' : 'text-stone-charcoal'
+                                    }`}
+                                  >
+                                    {currentStock}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    disabled={isSavingStock}
+                                    onClick={() => handleAdjustProductStock(product, 1)}
+                                    aria-label={`Increase stock for ${product.name}`}
+                                    title="Increase stock by 1"
+                                    className="w-6 h-6 rounded-full bg-white hover:bg-butter border border-warm-cream text-burgundy flex items-center justify-center transition disabled:opacity-40 disabled:cursor-not-allowed"
+                                  >
+                                    <Plus className="w-3 h-3" />
+                                  </button>
+                                </div>
+                              );
+                            })()}
                           </td>
                           <td className="py-3 px-3 space-x-1">
                             {product.isBestseller && (
