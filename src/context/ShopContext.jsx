@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   PRODUCTS,
   CATEGORIES,
@@ -45,11 +45,17 @@ export function ShopProvider({ children }) {
   const [userOrders, setUserOrders] = useState([]);
   const [authLoading, setAuthLoading] = useState(true);
 
+  const toastTimerRef = useRef(null);
+
   const showToast = useCallback((msg) => {
     setToastMessage(msg);
-    setTimeout(() => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = setTimeout(() => {
       setToastMessage(null);
-    }, 2800);
+      toastTimerRef.current = null;
+    }, 4200);
   }, []);
 
   const loadDatabaseData = useCallback(async () => {
@@ -159,17 +165,64 @@ export function ShopProvider({ children }) {
     bootstrap();
 
     let lastSyncAt = Date.now();
-    const handleVisibility = () => {
-      if (document.visibilityState === 'visible' && Date.now() - lastSyncAt > 15000) {
+    const syncIfStale = () => {
+      if (Date.now() - lastSyncAt > 2000) {
         lastSyncAt = Date.now();
         loadDatabaseData();
       }
     };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') syncIfStale();
+    };
+    const handleFocus = () => syncIfStale();
+    const handleStorage = (e) => {
+      if (e.key === 'smol_cms_updated_at') {
+        lastSyncAt = Date.now();
+        loadDatabaseData();
+      }
+    };
+
+    let channel = null;
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        channel = new BroadcastChannel('smol-cms-sync');
+        channel.onmessage = () => {
+          lastSyncAt = Date.now();
+          loadDatabaseData();
+        };
+      } catch {
+        channel = null;
+      }
+    }
+
     document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('focus', handleFocus);
+    window.addEventListener('storage', handleStorage);
     return () => {
       document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('focus', handleFocus);
+      window.removeEventListener('storage', handleStorage);
+      if (channel) channel.close();
     };
   }, [fetchAuthenticatedProfile, loadDatabaseData]);
+
+  const refreshDataAndBroadcast = useCallback(async () => {
+    await loadDatabaseData();
+    try {
+      localStorage.setItem('smol_cms_updated_at', String(Date.now()));
+    } catch {
+      // ignore storage errors
+    }
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        const ch = new BroadcastChannel('smol-cms-sync');
+        ch.postMessage({ type: 'cms-updated', at: Date.now() });
+        ch.close();
+      } catch {
+        // ignore
+      }
+    }
+  }, [loadDatabaseData]);
 
   // Wishlist actions
   const toggleWishlist = (productId) => {
@@ -533,7 +586,7 @@ export function ShopProvider({ children }) {
         orders,
         reviews,
         storeSettings,
-        refreshData: loadDatabaseData,
+        refreshData: refreshDataAndBroadcast,
         wishlist,
         toggleWishlist,
         isWishlisted,

@@ -132,8 +132,26 @@ function detectMediaMagicBytes(buf) {
   ) {
     return { kind: 'image', mime: 'image/webp', ext: '.webp' };
   }
-  // MP4 / MOV: ftyp at offset 4..8
+  // BMP: 42 4D
+  if (buf[0] === 0x42 && buf[1] === 0x4d) {
+    return { kind: 'image', mime: 'image/bmp', ext: '.bmp' };
+  }
+  // TIFF: II* or MM*
+  if (
+    (buf[0] === 0x49 && buf[1] === 0x49 && buf[2] === 0x2a && buf[3] === 0x00) ||
+    (buf[0] === 0x4d && buf[1] === 0x4d && buf[2] === 0x00 && buf[3] === 0x2a)
+  ) {
+    return { kind: 'image', mime: 'image/tiff', ext: '.tiff' };
+  }
+  // ISO Base Media File Format: distinguish AVIF / HEIC images vs MP4 / MOV videos by major brand
   if (buf.slice(4, 8).toString('ascii') === 'ftyp') {
+    const majorBrand = buf.slice(8, 12).toString('ascii').toLowerCase();
+    if (majorBrand === 'avif' || majorBrand === 'avis') {
+      return { kind: 'image', mime: 'image/avif', ext: '.avif' };
+    }
+    if (['heic', 'heix', 'hevc', 'mif1', 'msf1'].includes(majorBrand)) {
+      return { kind: 'image', mime: 'image/heic', ext: '.heic' };
+    }
     return { kind: 'video', mime: 'video/mp4', ext: '.mp4' };
   }
   // WebM / EBML: 1A 45 DF A3
@@ -259,20 +277,16 @@ const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 15 * 1024 * 1024 }, // 15MB limit
   fileFilter: (req, file, cb) => {
-    const allowedMimes = new Set([
-      'image/jpeg',
-      'image/jpg',
-      'image/png',
-      'image/webp',
-      'image/gif',
-      'video/mp4',
-      'video/quicktime',
-      'video/webm',
-    ]);
-    if (allowedMimes.has(String(file.mimetype || '').toLowerCase())) {
+    const mime = String(file.mimetype || '').toLowerCase();
+    // Reject obvious unsafe/non-media MIME declarations early; real type is enforced via magic bytes
+    if (
+      !mime ||
+      mime === 'application/octet-stream' ||
+      ((mime.startsWith('image/') || mime.startsWith('video/')) && !mime.includes('svg'))
+    ) {
       cb(null, true);
     } else {
-      cb(new Error('Only JPEG, PNG, WebP, GIF, MP4, and WebM files are allowed!'), false);
+      cb(new Error('Only image and MP4/WebM video files are allowed (SVG is not supported).'), false);
     }
   },
 });
@@ -403,12 +417,17 @@ app.post('/api/upload', requireAdmin, uploadSingleImage, async (req, res) => {
       try {
         finalBuffer = await sharp(req.file.buffer)
           .rotate()
-          .resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true })
-          .webp({ quality: 84 })
+          .resize({ width: 1400, height: 1400, fit: 'inside', withoutEnlargement: true })
+          .webp({ quality: 82 })
           .toBuffer();
         finalMime = 'image/webp';
         finalExt = '.webp';
       } catch (sharpErr) {
+        if (detected.mime === 'image/heic' || detected.mime === 'image/avif' || detected.mime === 'image/bmp' || detected.mime === 'image/tiff') {
+          return res.status(400).json({
+            error: 'Could not process this image format on the server. Please convert it to JPG, PNG, or WebP and upload again.',
+          });
+        }
         console.warn('Sharp optimization skipped, storing verified image buffer:', sharpErr.message);
       }
     }
@@ -436,6 +455,11 @@ app.post('/api/upload', requireAdmin, uploadSingleImage, async (req, res) => {
       bytes: finalBuffer.length,
     });
   } catch (error) {
+    if (error?.code === 'ER_NET_PACKET_TOO_LARGE' || error?.code === 'ER_DATA_TOO_LONG') {
+      return res.status(413).json({
+        error: 'File is too large for database storage. Please compress the video under 4 MB or upload an image.',
+      });
+    }
     return sendServerError(res, 'Upload error', error);
   }
 });
@@ -462,7 +486,7 @@ app.get('/api/media/:id', async (req, res) => {
 // ==========================================
 app.get('/api/banners', async (req, res) => {
   try {
-    const banners = await query('SELECT * FROM banners ORDER BY sort_order ASC');
+    const banners = await query('SELECT * FROM banners ORDER BY sort_order ASC, id ASC');
     res.json(banners);
   } catch (error) {
     return sendServerError(res, 'Banners fetch error', error);
@@ -473,6 +497,10 @@ app.put('/api/banners/:id', requireAdmin, async (req, res) => {
   try {
     const { id } = req.params;
     const { title, subtitle, cta, image, target_category, badge, sort_order, is_active } = req.body;
+
+    if (image !== undefined && !String(image).trim()) {
+      return res.status(400).json({ error: 'Banner image or video URL cannot be empty' });
+    }
 
     await run(
       `UPDATE banners

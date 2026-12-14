@@ -86,10 +86,16 @@ export default function HomeView() {
 
   // Filter banners dynamically from Database
   const heroBanners = banners.filter((b) => b.type === 'hero' && b.is_active);
-  const newArrivalsBanner = banners.find((b) => b.type === 'new_arrivals' && b.is_active);
+  const newArrivalsBanners = banners.filter((b) => b.type === 'new_arrivals' && b.is_active);
   const timelessBanner = banners.find((b) => b.type === 'timeless' && b.is_active);
   const spotlightBanners = banners.filter((b) => b.type === 'spotlight' && b.is_active);
   const innerCircleBanner = banners.find((b) => b.type === 'inner_circle' && b.is_active);
+
+  const renderParagraphs = (raw, fallbackParagraphs) => {
+    const text = typeof raw === 'string' && raw.trim() ? raw.trim() : null;
+    const list = text ? text.split(/\n{2,}|\r?\n(?=\S)/).filter(Boolean) : fallbackParagraphs;
+    return list.map((para, i) => <p key={i}>{para}</p>);
+  };
 
   // Auto-slide for top hero banner
   useEffect(() => {
@@ -481,13 +487,13 @@ export default function HomeView() {
           </button>
         </div>
 
-        {/* 3-CARD EDITORIAL PATTERN (Exact Image 1 Layout — Title Only, No Subtitles) */}
-        {(newArrivalsBanner || newArrivalsList.length > 0 || categories.length > 0) && (() => {
-          const leftCard = newArrivalsBanner
+        {/* 3-CARD EDITORIAL PATTERN (Live-editable from Admin Banners -> New Arrivals) */}
+        {(newArrivalsBanners.length > 0 || newArrivalsList.length > 0 || categories.length > 0) && (() => {
+          const leftCard = newArrivalsBanners[0]
             ? {
-                title: newArrivalsBanner.title || 'New Arrivals',
-                image: newArrivalsBanner.image,
-                onClick: () => setActiveCategory(newArrivalsBanner.target_category || 'rings'),
+                title: newArrivalsBanners[0].title || 'New Arrivals',
+                image: newArrivalsBanners[0].image,
+                onClick: () => setActiveCategory(newArrivalsBanners[0].target_category || 'rings'),
               }
             : newArrivalsList[0]
             ? {
@@ -497,7 +503,13 @@ export default function HomeView() {
               }
             : null;
 
-          const topRightCard = categories[1]
+          const topRightCard = newArrivalsBanners[1]
+            ? {
+                title: newArrivalsBanners[1].title || 'Earrings',
+                image: newArrivalsBanners[1].image,
+                onClick: () => setActiveCategory(newArrivalsBanners[1].target_category || 'earrings'),
+              }
+            : categories[1]
             ? {
                 title: categories[1].name,
                 image: categories[1].image,
@@ -511,7 +523,13 @@ export default function HomeView() {
               }
             : null;
 
-          const bottomRightCard = categories[4]
+          const bottomRightCard = newArrivalsBanners[2]
+            ? {
+                title: newArrivalsBanners[2].title || 'Bangles',
+                image: newArrivalsBanners[2].image,
+                onClick: () => setActiveCategory(newArrivalsBanners[2].target_category || 'bangles'),
+              }
+            : categories[4]
             ? {
                 title: categories[4].name,
                 image: categories[4].image,
@@ -592,19 +610,21 @@ export default function HomeView() {
       <section className="px-3 sm:px-6 max-w-7xl mx-auto py-2 sm:py-4">
         <div className="text-center max-w-2xl mx-auto">
           <span className="text-[10px] sm:text-[11px] uppercase tracking-[0.26em] font-medium text-[#A4885F] block mb-2">
-            WHAT WE STAND FOR
+            {storeSettings.promise_eyebrow || 'WHAT WE STAND FOR'}
           </span>
           <h2 className="font-serif text-3xl sm:text-5xl font-normal text-[#78182E] tracking-tight leading-none">
-            The SMOL promise
+            {renderEditorialTitle(storeSettings.promise_title || 'The SMOL promise')}
           </h2>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6 mt-7 sm:mt-10">
           {[
             {
-              step: '01 — 316L STAINLESS STEEL',
-              title: 'Quality in every little detail.',
-              body: 'Thoughtfully selected 316L stainless-steel jewellery, made for everyday wear.',
+              step: storeSettings.promise_1_step || '01 — 316L STAINLESS STEEL',
+              title: storeSettings.promise_1_title || 'Quality in every little detail.',
+              body:
+                storeSettings.promise_1_body ||
+                'Thoughtfully selected 316L stainless-steel jewellery, made for everyday wear.',
               medallionBg: 'bg-[#F4EAE6]',
               icon: (
                 <svg viewBox="0 0 40 40" className="w-8 h-8" fill="none" aria-hidden="true">
@@ -621,9 +641,11 @@ export default function HomeView() {
               ),
             },
             {
-              step: '02 — ANTI-TARNISH',
-              title: 'Beauty that stays.',
-              body: 'Made to retain its beautiful finish, so you can keep reaching for your favourite pieces.',
+              step: storeSettings.promise_2_step || '02 — ANTI-TARNISH',
+              title: storeSettings.promise_2_title || 'Beauty that stays.',
+              body:
+                storeSettings.promise_2_body ||
+                'Made to retain its beautiful finish, so you can keep reaching for your favourite pieces.',
               medallionBg: 'bg-[#EDE2D3]',
               icon: (
                 <svg viewBox="0 0 40 40" className="w-8 h-8" fill="none" aria-hidden="true">
@@ -656,9 +678,11 @@ export default function HomeView() {
               ),
             },
             {
-              step: '03 — WATERPROOF & EVERYDAY READY',
-              title: 'Made for your every day.',
-              body: 'From morning routines to evening plans, jewellery that fits effortlessly into your lifestyle.',
+              step: storeSettings.promise_3_step || '03 — WATERPROOF & EVERYDAY READY',
+              title: storeSettings.promise_3_title || 'Made for your every day.',
+              body:
+                storeSettings.promise_3_body ||
+                'From morning routines to evening plans, jewellery that fits effortlessly into your lifestyle.',
               medallionBg: 'bg-[#F3E8E8]',
               icon: (
                 <svg viewBox="0 0 40 40" className="w-8 h-8" fill="none" aria-hidden="true">
@@ -676,9 +700,9 @@ export default function HomeView() {
                 </svg>
               ),
             },
-          ].map((pillar) => (
+          ].map((pillar, idx) => (
             <div
-              key={pillar.step}
+              key={`${pillar.step}-${idx}`}
               className="bg-white border border-[#EEEAE4] hover:border-[#D4AF7A]/70 px-6 py-8 sm:px-8 sm:py-10 text-center transition-all duration-300 hover:shadow-[0_10px_30px_-10px_rgba(120,24,46,0.12)] flex flex-col items-center"
             >
               <div
@@ -706,17 +730,17 @@ export default function HomeView() {
         <div className="flex items-end justify-between px-1 pt-4 sm:pt-6">
           <div>
             <span className="text-[10px] sm:text-[11px] uppercase tracking-[0.22em] font-medium text-[#78182E] block mb-1">
-              Fresh Drops
+              {storeSettings.heading_latest_pieces_eyebrow || 'Fresh Drops'}
             </span>
             <h2 className="font-serif text-2xl sm:text-3xl font-normal text-[#1D1B1A] tracking-tight leading-none">
-              {renderEditorialTitle('Latest *Pieces*')}
+              {renderEditorialTitle(storeSettings.heading_latest_pieces_title || 'Latest *Pieces*')}
             </h2>
           </div>
           <button
             onClick={() => setActiveCategory('rings')}
             className="text-[10px] sm:text-[11px] font-medium uppercase tracking-[0.18em] text-[#1D1B1A] hover:text-[#78182E] border-b border-[#1D1B1A]/30 hover:border-[#78182E] pb-0.5 flex items-center gap-1 transition"
           >
-            <span>Shop All</span>
+            <span>{storeSettings.heading_latest_pieces_cta || 'Shop All'}</span>
             <ArrowRight className="w-3 h-3" />
           </button>
         </div>
@@ -771,50 +795,54 @@ export default function HomeView() {
 
           {/* Staggered Uneven 2-Column Grid with Tight Spacing & Lighter Bottom Burgundy Fade */}
           <div className="grid grid-cols-2 gap-2 sm:gap-2.5 items-start">
-            {/* Left Column: Top taller, Bottom slightly taller */}
+            {/* Left Column: Even-indexed spotlights */}
             <div className="flex flex-col gap-2 sm:gap-2.5">
-              {[spotlightBanners[0], spotlightBanners[2]].filter(Boolean).map((ad, idx) => (
-                <div
-                  key={ad.id}
-                  onClick={() => setActiveCategory(ad.target_category || 'rings')}
-                  className={`relative w-full ${idx === 0 ? 'aspect-[16/11]' : 'aspect-[16/12]'
-                    } rounded-xl overflow-hidden cursor-pointer shadow-sm group`}
-                >
-                  <img
-                    src={ad.image}
-                    alt={ad.title}
-                    className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
-                  />
-                  <div className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-[#78182E]/75 via-[#78182E]/25 to-transparent flex items-end justify-center p-2.5 sm:p-4">
-                    <h4 className="font-serif text-sm sm:text-xl font-normal text-white text-center leading-tight tracking-wide drop-shadow-sm">
-                      {ad.title}
-                    </h4>
+              {spotlightBanners
+                .filter((_, i) => i % 2 === 0)
+                .map((ad, idx) => (
+                  <div
+                    key={ad.id}
+                    onClick={() => setActiveCategory(ad.target_category || 'rings')}
+                    className={`relative w-full ${idx % 2 === 0 ? 'aspect-[16/11]' : 'aspect-[16/12]'
+                      } rounded-xl overflow-hidden cursor-pointer shadow-sm group`}
+                  >
+                    <img
+                      src={ad.image}
+                      alt={ad.title}
+                      className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+                    />
+                    <div className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-[#78182E]/75 via-[#78182E]/25 to-transparent flex items-end justify-center p-2.5 sm:p-4">
+                      <h4 className="font-serif text-sm sm:text-xl font-normal text-white text-center leading-tight tracking-wide drop-shadow-sm">
+                        {ad.title}
+                      </h4>
+                    </div>
                   </div>
-                </div>
-              ))}
+                ))}
             </div>
 
-            {/* Right Column: Top shorter, Bottom taller (creates natural uneven offset) */}
+            {/* Right Column: Odd-indexed spotlights */}
             <div className="flex flex-col gap-2 sm:gap-2.5">
-              {[spotlightBanners[1], spotlightBanners[3]].filter(Boolean).map((ad, idx) => (
-                <div
-                  key={ad.id}
-                  onClick={() => setActiveCategory(ad.target_category || 'rings')}
-                  className={`relative w-full ${idx === 0 ? 'aspect-[16/10]' : 'aspect-[16/13]'
-                    } rounded-xl overflow-hidden cursor-pointer shadow-sm group`}
-                >
-                  <img
-                    src={ad.image}
-                    alt={ad.title}
-                    className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
-                  />
-                  <div className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-[#78182E]/75 via-[#78182E]/25 to-transparent flex items-end justify-center p-2.5 sm:p-4">
-                    <h4 className="font-serif text-sm sm:text-xl font-normal text-white text-center leading-tight tracking-wide drop-shadow-sm">
-                      {ad.title}
-                    </h4>
+              {spotlightBanners
+                .filter((_, i) => i % 2 === 1)
+                .map((ad, idx) => (
+                  <div
+                    key={ad.id}
+                    onClick={() => setActiveCategory(ad.target_category || 'rings')}
+                    className={`relative w-full ${idx % 2 === 0 ? 'aspect-[16/10]' : 'aspect-[16/13]'
+                      } rounded-xl overflow-hidden cursor-pointer shadow-sm group`}
+                  >
+                    <img
+                      src={ad.image}
+                      alt={ad.title}
+                      className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+                    />
+                    <div className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-[#78182E]/75 via-[#78182E]/25 to-transparent flex items-end justify-center p-2.5 sm:p-4">
+                      <h4 className="font-serif text-sm sm:text-xl font-normal text-white text-center leading-tight tracking-wide drop-shadow-sm">
+                        {ad.title}
+                      </h4>
+                    </div>
                   </div>
-                </div>
-              ))}
+                ))}
             </div>
           </div>
         </section>
@@ -828,12 +856,12 @@ export default function HomeView() {
             <div className="flex items-center justify-center gap-3">
               <span className="h-px w-8 bg-[#D4AF7A]/70" />
               <span className="text-[10px] sm:text-[11px] uppercase tracking-[0.26em] font-medium text-[#A4885F]">
-                OUR STORY
+                {storeSettings.story_eyebrow || 'OUR STORY'}
               </span>
               <span className="h-px w-8 bg-[#D4AF7A]/70" />
             </div>
             <h2 className="font-serif text-3xl sm:text-5xl font-normal text-[#1D1B1A] tracking-tight leading-none">
-              The Story of <span className="italic text-[#78182E]">SMOL</span>
+              {renderEditorialTitle(storeSettings.story_title || 'The Story of *SMOL*')}
             </h2>
             <div className="hidden sm:flex flex-wrap items-center justify-center gap-2 pt-1">
               {[
@@ -865,12 +893,12 @@ export default function HomeView() {
               <div>
                 <div className="flex items-start justify-between gap-4 relative z-10">
                   <span className="text-[10px] uppercase tracking-[0.22em] font-semibold text-[#78182E] pt-1">
-                    01 — WHAT IS SMOL?
+                    {storeSettings.story_1_label || '01 — WHAT IS SMOL?'}
                   </span>
-                  {(categories[0]?.image || products[0]?.images?.[0]) && (
+                  {(storeSettings.story_img_1 || categories[0]?.image || products[0]?.images?.[0]) && (
                     <div className="w-14 h-16 rounded-t-full rounded-b-lg overflow-hidden border border-[#D4AF7A]/60 shrink-0 bg-[#FAF9F7] shadow-xs">
                       <img
-                        src={categories[0]?.image || products[0]?.images?.[0]}
+                        src={storeSettings.story_img_1 || categories[0]?.image || products[0]?.images?.[0]}
                         alt="SMOL fine everyday jewellery"
                         className="w-full h-full object-cover"
                       />
@@ -878,17 +906,13 @@ export default function HomeView() {
                   )}
                 </div>
                 <h3 className="font-serif text-xl sm:text-2xl text-[#1D1B1A] leading-snug tracking-tight mt-3 mb-3">
-                  A LITTLE MORE THAN JUST JEWELLERY.
+                  {storeSettings.story_1_heading || 'A LITTLE MORE THAN JUST JEWELLERY.'}
                 </h3>
                 <div className="space-y-2.5 text-xs sm:text-[13px] leading-relaxed text-[#5C514B]">
-                  <p>
-                    SMOL is for the girls who love the little details. The ones who believe a simple
-                    piece of jewellery can make an ordinary day feel special.
-                  </p>
-                  <p>
-                    We bring together everyday style, thoughtful choices and pieces you&apos;ll love
-                    wearing again and again.
-                  </p>
+                  {renderParagraphs(storeSettings.story_1_body, [
+                    'SMOL is for the girls who love the little details. The ones who believe a simple piece of jewellery can make an ordinary day feel special.',
+                    "We bring together everyday style, thoughtful choices and pieces you'll love wearing again and again.",
+                  ])}
                 </div>
               </div>
             </article>
@@ -904,7 +928,7 @@ export default function HomeView() {
               <div>
                 <div className="flex items-center justify-between gap-4 relative z-10">
                   <span className="text-[10px] uppercase tracking-[0.22em] font-semibold text-[#78182E]">
-                    02 — WHY WE STARTED
+                    {storeSettings.story_2_label || '02 — WHY WE STARTED'}
                   </span>
                   <div className="w-9 h-9 rounded-full bg-white/80 border border-[#D4AF7A]/50 flex items-center justify-center shrink-0">
                     <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" aria-hidden="true">
@@ -919,20 +943,33 @@ export default function HomeView() {
                   </div>
                 </div>
                 <h3 className="font-serif text-xl sm:text-2xl text-[#1D1B1A] leading-snug tracking-tight mt-4 mb-3">
-                  BECAUSE WE BELIEVED THERE COULD BE BETTER.
+                  {storeSettings.story_2_heading || 'BECAUSE WE BELIEVED THERE COULD BE BETTER.'}
                 </h3>
                 <div className="space-y-3 text-xs sm:text-[13px] leading-relaxed text-[#5C514B]">
-                  <p>
-                    We&apos;ve all been there. Falling in love with a piece of jewellery, only to think
-                    twice about its price or wonder how long it would actually last.
-                  </p>
-                  <p className="border-l-2 border-[#78182E] pl-3.5 py-0.5 font-serif italic text-base sm:text-lg text-[#78182E]">
-                    We wanted to change that little experience.
-                  </p>
-                  <p>
-                    SMOL began with a simple wish: to make finding jewellery you love feel easier,
-                    happier and more worthwhile.
-                  </p>
+                  {(() => {
+                    const paras =
+                      typeof storeSettings.story_2_body === 'string' && storeSettings.story_2_body.trim()
+                        ? storeSettings.story_2_body.trim().split(/\n{2,}|\r?\n(?=\S)/).filter(Boolean)
+                        : [
+                            "We've all been there. Falling in love with a piece of jewellery, only to think twice about its price or wonder how long it would actually last.",
+                            'SMOL began with a simple wish: to make finding jewellery you love feel easier, happier and more worthwhile.',
+                          ];
+                    const pullQuote =
+                      storeSettings.story_2_quote || 'We wanted to change that little experience.';
+                    return (
+                      <>
+                        {paras[0] && <p>{paras[0]}</p>}
+                        {pullQuote && (
+                          <p className="border-l-2 border-[#78182E] pl-3.5 py-0.5 font-serif italic text-base sm:text-lg text-[#78182E]">
+                            {pullQuote}
+                          </p>
+                        )}
+                        {paras.slice(1).map((para, idx) => (
+                          <p key={idx}>{para}</p>
+                        ))}
+                      </>
+                    );
+                  })()}
                 </div>
               </div>
             </article>
@@ -948,12 +985,12 @@ export default function HomeView() {
               <div>
                 <div className="flex items-start justify-between gap-4 relative z-10">
                   <span className="text-[10px] uppercase tracking-[0.22em] font-semibold text-[#78182E] pt-1">
-                    03 — WHAT MAKES US SMOL?
+                    {storeSettings.story_3_label || '03 — WHAT MAKES US SMOL?'}
                   </span>
-                  {(categories[2]?.image || products[1]?.images?.[0]) && (
+                  {(storeSettings.story_img_2 || categories[2]?.image || products[1]?.images?.[0]) && (
                     <div className="w-14 h-16 rounded-t-full rounded-b-lg overflow-hidden border border-[#D4AF7A]/60 shrink-0 bg-[#FAF9F7] shadow-xs">
                       <img
-                        src={categories[2]?.image || products[1]?.images?.[0]}
+                        src={storeSettings.story_img_2 || categories[2]?.image || products[1]?.images?.[0]}
                         alt="Thoughtfully selected SMOL pieces"
                         className="w-full h-full object-cover"
                       />
@@ -961,15 +998,14 @@ export default function HomeView() {
                   )}
                 </div>
                 <h3 className="font-serif text-xl sm:text-2xl text-[#1D1B1A] leading-snug tracking-tight mt-3 mb-3">
-                  LESS COMPROMISE. MORE LOVE.
+                  {storeSettings.story_3_heading || 'LESS COMPROMISE. MORE LOVE.'}
                 </h3>
                 <div className="space-y-2.5 text-xs sm:text-[13px] leading-relaxed text-[#5C514B]">
-                  <p>We believe jewellery should be more than just pretty.</p>
-                  <p>
-                    It&apos;s about thoughtful selections, everyday versatility, lasting quality and
-                    prices that feel right.
-                  </p>
-                  <p>No unnecessary extravagance. Just beautiful pieces chosen with you in mind.</p>
+                  {renderParagraphs(storeSettings.story_3_body, [
+                    'We believe jewellery should be more than just pretty.',
+                    "It's about thoughtful selections, everyday versatility, lasting quality and prices that feel right.",
+                    'No unnecessary extravagance. Just beautiful pieces chosen with you in mind.',
+                  ])}
                 </div>
               </div>
               <div className="mt-4 pt-4 border-t border-[#F0E6D8] flex flex-wrap gap-2">
@@ -998,30 +1034,30 @@ export default function HomeView() {
               </span>
               <div className="relative z-10">
                 <span className="text-[10px] uppercase tracking-[0.22em] font-semibold text-[#D4AF7A] block">
-                  04 — THE GIRL BEHIND THE DREAM
+                  {storeSettings.story_4_label || '04 — THE GIRL BEHIND THE DREAM'}
                 </span>
                 <h3 className="font-serif text-xl sm:text-2xl text-[#FAF5EE] leading-snug tracking-tight mt-3 mb-3">
-                  STARTED WITH A LITTLE FRUSTRATION. GROWN WITH A LOT OF LOVE.
+                  {storeSettings.story_4_heading ||
+                    'STARTED WITH A LITTLE FRUSTRATION. GROWN WITH A LOT OF LOVE.'}
                 </h3>
                 <div className="space-y-2.5 text-xs sm:text-[13px] leading-relaxed text-[#F7EDE2]/85">
-                  <p>
-                    SMOL began with one girl&apos;s wish to find beautiful jewellery without constantly
-                    worrying about the price or how long it would last.
-                  </p>
-                  <p>What started as a personal thought slowly became a dream worth building.</p>
-                  <p>Every little detail, every choice and every order carries a part of that dream.</p>
-                  <p>Thank you for being here and growing with us.</p>
+                  {renderParagraphs(storeSettings.story_4_body, [
+                    "SMOL began with one girl's wish to find beautiful jewellery without constantly worrying about the price or how long it would last.",
+                    'What started as a personal thought slowly became a dream worth building.',
+                    'Every little detail, every choice and every order carries a part of that dream.',
+                    'Thank you for being here and growing with us.',
+                  ])}
                 </div>
               </div>
               <div className="relative z-10 mt-5 pt-4 border-t border-[#D4AF7A]/30 flex items-end justify-between">
                 <div>
                   <span className="text-xs text-[#E5C99C]/85 italic font-serif block">With love,</span>
                   <span className="font-serif text-lg sm:text-xl text-[#E5C99C] tracking-wide">
-                    The Founder, SMOL ♡
+                    {storeSettings.story_founder_name || 'The Founder, SMOL ♡'}
                   </span>
                 </div>
                 <span className="text-[10px] uppercase tracking-[0.2em] text-[#D4AF7A]/70">
-                  Hyderabad
+                  {storeSettings.story_location || 'Hyderabad'}
                 </span>
               </div>
             </article>
@@ -1034,10 +1070,11 @@ export default function HomeView() {
         <section className="px-3 sm:px-6 max-w-7xl mx-auto space-y-5 sm:space-y-7 overflow-hidden">
           <div className="text-center px-2">
             <h2 className="font-serif text-2xl sm:text-4xl font-normal text-[#1D1B1A] tracking-tight leading-tight">
-              Our Favorite Designs
+              {renderEditorialTitle(storeSettings.heading_favorites_title || 'Our Favorite Designs')}
             </h2>
             <p className="text-xs sm:text-sm text-[#1D1B1A]/60 mt-1">
-              Trendsetting jewellery suited for every occasion
+              {storeSettings.heading_favorites_subtitle ||
+                'Trendsetting jewellery suited for every occasion'}
             </p>
           </div>
 
@@ -1230,10 +1267,10 @@ export default function HomeView() {
         <div className="max-w-7xl mx-auto px-3 sm:px-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
             <span className="text-[10px] sm:text-[11px] uppercase tracking-[0.26em] font-medium text-[#A4885F] block mb-1.5">
-              LOVED BY OUR COMMUNITY
+              {storeSettings.heading_reviews_eyebrow || 'LOVED BY OUR COMMUNITY'}
             </span>
             <h2 className="font-serif text-3xl sm:text-5xl font-normal text-[#1D1B1A] tracking-tight leading-none">
-              Words from <span className="italic text-[#78182E]">SMOL Girls</span>
+              {renderEditorialTitle(storeSettings.heading_reviews_title || 'Words from *SMOL Girls*')}
             </h2>
           </div>
 

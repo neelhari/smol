@@ -28,6 +28,9 @@ import {
   Star,
   Sparkles,
   ArrowUpCircle,
+  Eye,
+  EyeOff,
+  Film,
 } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 import SmolLogo from '../components/SmolLogo';
@@ -35,19 +38,28 @@ import SmolLogo from '../components/SmolLogo';
 const BANNER_GROUPS = [
   { id: 'all', label: 'All Banners' },
   { id: 'hero', label: 'Homepage Hero' },
-  { id: 'promo', label: 'New Arrivals & Timeless' },
-  { id: 'spotlight', label: 'Spotlights' },
-  { id: 'inner_circle', label: 'Footer Split Banner' },
-  { id: 'category_banner', label: 'Category Banner' },
+  { id: 'promo', label: 'New Arrivals & Below Categories' },
+  { id: 'spotlight', label: 'SMOL Designs Spotlights' },
+  { id: 'inner_circle', label: 'Pre-Footer Split Banner' },
+  { id: 'category_banner', label: 'Category Page Top Banner' },
 ];
 
 const BANNER_TYPE_LABELS = {
-  hero: 'Homepage Hero Slide',
-  new_arrivals: 'Homepage — New Arrivals',
-  timeless: 'Homepage — Timeless Edit',
-  spotlight: 'Homepage — Spotlight Card',
-  inner_circle: 'Footer Split Banner',
+  hero: 'Homepage Hero Carousel',
+  new_arrivals: 'New Arrivals — 3-Card Showcase',
+  timeless: 'Below Categories — Promo Banner',
+  spotlight: 'SMOL Designs — Spotlight Grid',
+  inner_circle: 'Pre-Footer Split Banner',
   category_banner: 'Category Page Top Banner',
+};
+
+const BANNER_USAGE_NOTES = {
+  hero: 'Displays full-bleed photo or MP4/WebM video in the top carousel. Clicking opens the Target Category (title & subtitle are used for accessibility/alt text).',
+  new_arrivals: 'Powers the 3-card New Arrivals editorial layout (Slot 1 = tall left card, Slot 2 = top right, Slot 3 = bottom right). Displays Image + Title.',
+  timeless: 'Displays full-bleed background below Categories using Title, Badge, Subtitle, and Image with 2 product cards layered over it.',
+  spotlight: 'Displays in the 2-column SMOL Designs staggered showcase below Bestsellers. Uses Image + Title + Target Category.',
+  inner_circle: 'Displays right before the Footer using Badge, Title, Subtitle, Button Text (CTA), Image, and Target Category.',
+  category_banner: 'Displays as the top header banner inside Category pages using Badge, Subtitle, and Image.',
 };
 
 export default function AdminView() {
@@ -97,6 +109,8 @@ export default function AdminView() {
   const [editingCoupon, setEditingCoupon] = useState(null);
   const [isNewProductModalOpen, setIsNewProductModalOpen] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [savingAction, setSavingAction] = useState(false);
+  const [modalError, setModalError] = useState('');
 
   const [newCouponForm, setNewCouponForm] = useState({
     code: '',
@@ -388,7 +402,7 @@ export default function AdminView() {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.success) {
-      throw new Error(data.error || 'Upload failed');
+      throw new Error(data.error || `Upload failed (${res.status})`);
     }
     return data.url;
   };
@@ -399,12 +413,15 @@ export default function AdminView() {
     if (!file) return;
 
     setUploadingImage(true);
+    setModalError('');
     try {
       const url = await uploadFileToServer(file);
       onUrlReady(url);
-      showToast('Media uploaded to database! Click Save to apply.');
+      showToast('Media uploaded! Click Save to publish changes.');
     } catch (err) {
-      showToast(err.message || 'Error uploading file');
+      const msg = err.message || 'Error uploading file';
+      setModalError(msg);
+      showToast(msg);
     } finally {
       setUploadingImage(false);
       e.target.value = '';
@@ -412,22 +429,24 @@ export default function AdminView() {
   };
 
   // Multi-image uploader helper for Products
-  const handleProductImagesUpload = async (e, existingImages, onImagesReady) => {
+  const handleProductImagesUpload = async (e, onAppendUrls) => {
     const files = Array.from(e.target.files || []);
     if (files.length === 0) return;
 
     setUploadingImage(true);
+    setModalError('');
     try {
       const uploadedUrls = [];
       for (const file of files) {
         const url = await uploadFileToServer(file);
         uploadedUrls.push(url);
       }
-      const base = Array.isArray(existingImages) ? existingImages : [];
-      onImagesReady([...base, ...uploadedUrls]);
-      showToast(`${uploadedUrls.length} image(s) uploaded! Remember to Save.`);
+      onAppendUrls(uploadedUrls);
+      showToast(`${uploadedUrls.length} image(s) uploaded! Click Save to apply.`);
     } catch (err) {
-      showToast(err.message || 'Error uploading image');
+      const msg = err.message || 'Error uploading image';
+      setModalError(msg);
+      showToast(msg);
     } finally {
       setUploadingImage(false);
       e.target.value = '';
@@ -436,46 +455,101 @@ export default function AdminView() {
 
   // Banner CRUD
   const handleSaveBanner = async (banner) => {
+    setSavingAction(true);
+    setModalError('');
     try {
+      if (!String(banner.image || '').trim()) {
+        throw new Error('Please upload or enter a Banner Image / Video URL before saving.');
+      }
       const res = await adminFetch(`/api/banners/${banner.id}`, {
         method: 'PUT',
         body: JSON.stringify(banner),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Save failed');
-      showToast('Banner saved to database!');
+      showToast('Banner saved & synced to live storefront!');
       setEditingBanner(null);
       await fetchAllData();
       await refreshData();
     } catch (err) {
-      showToast(err.message || 'Error saving banner');
+      const msg = err.message || 'Error saving banner';
+      setModalError(msg);
+      showToast(msg);
+    } finally {
+      setSavingAction(false);
     }
   };
 
-  const handleAddHeroBanner = async () => {
+  const handleToggleBannerActive = async (banner) => {
+    const nextActive = banner.is_active ? 0 : 1;
+    try {
+      const res = await adminFetch(`/api/banners/${banner.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ is_active: nextActive }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Update failed');
+      showToast(nextActive ? 'Banner is now Live' : 'Banner hidden from storefront');
+      await fetchAllData();
+      await refreshData();
+    } catch (err) {
+      showToast(err.message || 'Error updating visibility');
+    }
+  };
+
+  const handleAddBanner = async (type = 'hero') => {
+    const templates = {
+      hero: {
+        type: 'hero',
+        title: 'New Luxury Collection',
+        subtitle: 'Crafted 18K gold pieces for everyday elegance.',
+        cta: 'Shop Now',
+        image: '/assets/banner-hero-retina.jpg',
+        target_category: 'rings',
+        badge: 'New Edit',
+      },
+      new_arrivals: {
+        type: 'new_arrivals',
+        title: 'New Arrival Edit',
+        subtitle: '',
+        cta: 'Shop Now',
+        image: '/assets/products/classic-solitaire.jpg',
+        target_category: 'rings',
+        badge: '',
+      },
+      spotlight: {
+        type: 'spotlight',
+        title: 'New Spotlight Collection',
+        subtitle: 'Curated Edit',
+        cta: 'Shop Now',
+        image: '/assets/products/ad-solitaires.jpg',
+        target_category: 'rings',
+        badge: '',
+      },
+    };
+    const tpl = templates[type] || templates.hero;
+    const sameTypeCount = banners.filter((b) => b.type === tpl.type).length;
+    setSavingAction(true);
+    setModalError('');
     try {
       const res = await adminFetch('/api/banners', {
         method: 'POST',
         body: JSON.stringify({
-          type: 'hero',
-          title: 'New Luxury Collection',
-          subtitle: 'Crafted 18K gold pieces for everyday elegance.',
-          cta: 'Shop Now',
-          image: '/assets/banner-hero-retina.jpg',
-          target_category: 'rings',
-          badge: 'New Edit',
-          sort_order: banners.filter((b) => b.type === 'hero').length + 1,
+          ...tpl,
+          sort_order: sameTypeCount + 1,
           is_active: 1,
         }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Create failed');
-      showToast('Hero slide added! Edit details below.');
+      showToast(`${BANNER_TYPE_LABELS[tpl.type] || 'Banner'} added! Customize details below.`);
       await fetchAllData();
       await refreshData();
       setEditingBanner(data);
     } catch (err) {
       showToast(err.message || 'Error creating banner');
+    } finally {
+      setSavingAction(false);
     }
   };
 
@@ -495,6 +569,8 @@ export default function AdminView() {
 
   // Category CRUD
   const handleSaveCategory = async (cat) => {
+    setSavingAction(true);
+    setModalError('');
     try {
       const res = await adminFetch(`/api/categories/${cat.id}`, {
         method: 'PUT',
@@ -507,12 +583,17 @@ export default function AdminView() {
       await fetchAllData();
       await refreshData();
     } catch (err) {
-      showToast(err.message || 'Error updating category');
+      const msg = err.message || 'Error updating category';
+      setModalError(msg);
+      showToast(msg);
+    } finally {
+      setSavingAction(false);
     }
   };
 
   const handleCreateCategory = async (e) => {
     e.preventDefault();
+    setSavingAction(true);
     try {
       const res = await adminFetch('/api/categories', {
         method: 'POST',
@@ -527,6 +608,8 @@ export default function AdminView() {
       await refreshData();
     } catch (err) {
       showToast(err.message || 'Error creating category');
+    } finally {
+      setSavingAction(false);
     }
   };
 
@@ -546,9 +629,15 @@ export default function AdminView() {
 
   // Product CRUD
   const handleSaveProduct = async (product) => {
+    setSavingAction(true);
+    setModalError('');
     try {
       const price = parseFloat(product.price);
-      const orig = parseFloat(product.originalPrice || product.original_price || price);
+      if (!Number.isFinite(price) || price <= 0) {
+        throw new Error('Selling price must be greater than ₹0.');
+      }
+      const rawOrig = product.originalPrice ?? product.original_price;
+      const orig = parseFloat(rawOrig || price);
       const discountPercent = orig > price ? Math.round(((orig - price) / orig) * 100) : 0;
       const sizesArr =
         typeof product.sizesInput === 'string'
@@ -580,7 +669,11 @@ export default function AdminView() {
       await fetchAllData();
       await refreshData();
     } catch (err) {
-      showToast(err.message || 'Error updating product');
+      const msg = err.message || 'Error updating product';
+      setModalError(msg);
+      showToast(msg);
+    } finally {
+      setSavingAction(false);
     }
   };
 
@@ -693,8 +786,13 @@ export default function AdminView() {
 
   const handleCreateProduct = async (e) => {
     e.preventDefault();
+    setSavingAction(true);
+    setModalError('');
     try {
       const price = parseFloat(newProductForm.price);
+      if (!Number.isFinite(price) || price <= 0) {
+        throw new Error('Selling price must be greater than ₹0.');
+      }
       const orig = parseFloat(newProductForm.originalPrice || price * 1.25);
       const disc = Math.round(((orig - price) / orig) * 100);
       const sizesArr = newProductForm.sizes
@@ -744,7 +842,11 @@ export default function AdminView() {
       await fetchAllData();
       await refreshData();
     } catch (err) {
-      showToast(err.message || 'Error adding product');
+      const msg = err.message || 'Error adding product';
+      setModalError(msg);
+      showToast(msg);
+    } finally {
+      setSavingAction(false);
     }
   };
 
@@ -1176,7 +1278,7 @@ export default function AdminView() {
           )}
 
           {/* ============================================================== */}
-          {/* 2. BANNERS (With Organized Filter Buttons!) */}
+          {/* 2. BANNERS (With Organized Filter Buttons & Full CRUD!) */}
           {/* ============================================================== */}
           {activeTab === 'banners' && (
             <div className="space-y-6">
@@ -1186,16 +1288,38 @@ export default function AdminView() {
                     Banners Manager
                   </h1>
                   <p className="text-xs text-rustic">
-                    Filter by section below so you always know which banner you are updating.
+                    Every storefront hero slide, New Arrivals card, Spotlight, and Promo banner — filterable by section.
                   </p>
                 </div>
-                <button
-                  onClick={handleAddHeroBanner}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-burgundy hover:bg-burgundy-hover text-white text-xs font-semibold shadow-sm transition w-fit"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Add Hero Slide</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={savingAction}
+                    onClick={() => handleAddBanner('hero')}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-burgundy hover:bg-burgundy-hover text-white text-xs font-semibold shadow-sm transition disabled:opacity-60"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Hero Slide</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingAction}
+                    onClick={() => handleAddBanner('spotlight')}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-burgundy text-burgundy hover:bg-burgundy hover:text-white text-xs font-semibold transition disabled:opacity-60"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Spotlight</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingAction}
+                    onClick={() => handleAddBanner('new_arrivals')}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-warm-cream bg-white hover:bg-butter text-stone-charcoal text-xs font-semibold transition disabled:opacity-60"
+                  >
+                    <Plus className="w-3.5 h-3.5 text-burgundy" />
+                    <span>Add New Arrivals Card</span>
+                  </button>
+                </div>
               </div>
 
               {/* Section Filter Buttons */}
@@ -1219,87 +1343,114 @@ export default function AdminView() {
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                {filteredBanners.map((banner) => (
-                  <div
-                    key={banner.id}
-                    className="bg-white rounded-3xl p-5 border border-warm-cream/80 shadow-soft space-y-3 flex flex-col justify-between"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2 mb-2.5">
-                        <span className="text-[10px] font-bold uppercase tracking-wider bg-burgundy/10 text-burgundy px-2.5 py-0.5 rounded-full">
-                          {BANNER_TYPE_LABELS[banner.type] || banner.type}
-                        </span>
-                        <span
-                          className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                            banner.is_active ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'
-                          }`}
-                        >
-                          {banner.is_active ? 'Live' : 'Hidden'}
-                        </span>
-                      </div>
+                {filteredBanners.map((banner) => {
+                  const sameTypeCount = banners.filter((b) => b.type === banner.type).length;
+                  const canDelete =
+                    (banner.type === 'hero' && sameTypeCount > 1) ||
+                    (banner.type === 'spotlight' && sameTypeCount > 2) ||
+                    (banner.type === 'new_arrivals' &&
+                      !['banner-new-arrivals', 'banner-new-arrivals-2', 'banner-new-arrivals-3'].includes(banner.id));
+                  return (
+                    <div
+                      key={banner.id}
+                      className="bg-white rounded-3xl p-5 border border-warm-cream/80 shadow-soft space-y-3 flex flex-col justify-between"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2 mb-2.5 flex-wrap">
+                          <span className="text-[10px] font-bold uppercase tracking-wider bg-burgundy/10 text-burgundy px-2.5 py-0.5 rounded-full">
+                            {BANNER_TYPE_LABELS[banner.type] || banner.type}
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-butter text-rustic">
+                              Order #{banner.sort_order ?? 1}
+                            </span>
+                            <span
+                              className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                                banner.is_active ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'
+                              }`}
+                            >
+                              {banner.is_active ? 'Live' : 'Hidden'}
+                            </span>
+                          </div>
+                        </div>
 
-                      <div className="aspect-[16/8] rounded-2xl overflow-hidden bg-butter/40 border border-warm-cream/60 relative group">
-                        {banner.image?.match(/\.(mp4|webm)($|\?)/i) ? (
-                          <video
-                            src={banner.image}
-                            autoPlay
-                            muted
-                            loop
-                            playsInline
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <img src={banner.image} alt={banner.title} className="w-full h-full object-cover" />
-                        )}
-                        <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
-                          <button
-                            onClick={() => setEditingBanner(banner)}
-                            className="px-4 py-2 rounded-full bg-white text-burgundy text-xs font-bold shadow-md"
-                          >
-                            Edit Image &amp; Text
-                          </button>
+                        <div className="aspect-[16/8] rounded-2xl overflow-hidden bg-butter/40 border border-warm-cream/60 relative group">
+                          {banner.image?.match(/\.(mp4|webm)($|\?)/i) ? (
+                            <video
+                              src={banner.image}
+                              autoPlay
+                              muted
+                              loop
+                              playsInline
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <img src={banner.image} alt={banner.title} className="w-full h-full object-cover" />
+                          )}
+                          <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
+                            <button
+                              onClick={() => {
+                                setModalError('');
+                                setEditingBanner(banner);
+                              }}
+                              className="px-4 py-2 rounded-full bg-white text-burgundy text-xs font-bold shadow-md"
+                            >
+                              Edit Image &amp; Text
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="mt-3">
+                          {banner.badge && (
+                            <span className="text-[10px] uppercase tracking-widest text-rustic block">
+                              {banner.badge}
+                            </span>
+                          )}
+                          <h4 className="font-serif text-lg text-stone-charcoal">{banner.title}</h4>
+                          {banner.subtitle && (
+                            <p className="text-xs text-rustic line-clamp-1">{banner.subtitle}</p>
+                          )}
                         </div>
                       </div>
 
-                      <div className="mt-3">
-                        {banner.badge && (
-                          <span className="text-[10px] uppercase tracking-widest text-rustic block">
-                            {banner.badge}
-                          </span>
-                        )}
-                        <h4 className="font-serif text-lg text-stone-charcoal">{banner.title}</h4>
-                        {banner.subtitle && (
-                          <p className="text-xs text-rustic line-clamp-1">{banner.subtitle}</p>
+                      <div className="flex items-center gap-2 pt-1">
+                        <button
+                          onClick={() => {
+                            setModalError('');
+                            setEditingBanner(banner);
+                          }}
+                          className="flex-1 py-2.5 rounded-xl border border-warm-cream bg-butter/40 hover:bg-butter text-xs font-bold text-stone-charcoal flex items-center justify-center gap-1.5 transition"
+                        >
+                          <Edit className="w-3.5 h-3.5 text-burgundy" />
+                          <span>Edit Details</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleBannerActive(banner)}
+                          className="p-2.5 rounded-xl border border-warm-cream text-rustic hover:text-burgundy hover:bg-butter transition"
+                          title={banner.is_active ? 'Hide banner from storefront' : 'Show banner on storefront'}
+                        >
+                          {banner.is_active ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                        {canDelete && (
+                          <button
+                            onClick={() => handleDeleteBanner(banner.id)}
+                            className="p-2.5 rounded-xl border border-warm-cream text-rustic hover:text-red-700 hover:bg-red-50 transition"
+                            title="Delete banner"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
                         )}
                       </div>
                     </div>
-
-                    <div className="flex items-center gap-2 pt-1">
-                      <button
-                        onClick={() => setEditingBanner(banner)}
-                        className="flex-1 py-2.5 rounded-xl border border-warm-cream bg-butter/40 hover:bg-butter text-xs font-bold text-stone-charcoal flex items-center justify-center gap-1.5 transition"
-                      >
-                        <Edit className="w-3.5 h-3.5 text-burgundy" />
-                        <span>Edit Details</span>
-                      </button>
-                      {banner.type === 'hero' && !['hero-1', 'hero-2', 'hero-3'].includes(banner.id) && (
-                        <button
-                          onClick={() => handleDeleteBanner(banner.id)}
-                          className="p-2.5 rounded-xl border border-warm-cream text-rustic hover:text-red-700 hover:bg-red-50 transition"
-                          title="Delete slide"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
 
           {/* ============================================================== */}
-          {/* 3. HEADINGS, TRUST BAR & FOOTER COPY (Zero Hardcoding!) */}
+          {/* 3. HEADINGS, PROMISE, STORY, TRUST BAR & FOOTER COPY */}
           {/* ============================================================== */}
           {activeTab === 'headings' && (
             <form onSubmit={handleSaveSettings} className="space-y-6 max-w-3xl">
@@ -1309,12 +1460,13 @@ export default function AdminView() {
                     Website Headings &amp; Copy
                   </h1>
                   <p className="text-xs text-rustic">
-                    Wrap words in *asterisks* (e.g. Curated *Categories*) to make them italic serif.
+                    Wrap words in *asterisks* (e.g. Curated *Categories*) to make them italic burgundy serif.
                   </p>
                 </div>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 rounded-full bg-burgundy hover:bg-burgundy-hover text-white text-xs font-bold shadow-sm transition shrink-0"
+                  disabled={uploadingImage || savingAction}
+                  className="px-5 py-2.5 rounded-full bg-burgundy hover:bg-burgundy-hover text-white text-xs font-bold shadow-sm transition shrink-0 disabled:opacity-60"
                 >
                   Save All Copy
                 </button>
@@ -1327,34 +1479,38 @@ export default function AdminView() {
                 </h3>
 
                 {[
-                  { prefix: 'categories', label: 'Section 1: Categories', hasCta: true },
-                  { prefix: 'new_arrivals', label: 'Section 2: New Arrivals', hasCta: true },
-                  { prefix: 'bestsellers', label: 'Section 3: Bestsellers', hasCta: true },
-                  { prefix: 'spotlights', label: 'Section 4: Spotlights', hasCta: false },
+                  { prefix: 'categories', label: 'Section 1: Categories', hasEyebrow: true, hasCta: true },
+                  { prefix: 'new_arrivals', label: 'Section 2: New Arrivals Cards', hasEyebrow: true, hasCta: true },
+                  { prefix: 'latest_pieces', label: 'Section 3: Latest Pieces Grid', hasEyebrow: true, hasCta: true },
+                  { prefix: 'bestsellers', label: 'Section 4: Bestsellers Grid', hasEyebrow: true, hasCta: true },
+                  { prefix: 'spotlights', label: 'Section 5: SMOL Designs Spotlights', hasEyebrow: true, hasCta: false },
+                  { prefix: 'reviews', label: 'Section 6: Customer Reviews', hasEyebrow: true, hasCta: false },
                 ].map((sec) => (
                   <div key={sec.prefix} className="p-4 rounded-2xl bg-butter/25 border border-warm-cream/70 space-y-2.5">
                     <span className="text-[11px] font-bold uppercase tracking-wider text-burgundy block">
                       {sec.label}
                     </span>
                     <div className={`grid grid-cols-1 ${sec.hasCta ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-2.5`}>
-                      <div>
-                        <label className="text-[11px] font-semibold text-rustic block mb-1">Eyebrow Label</label>
-                        <input
-                          type="text"
-                          value={settings[`heading_${sec.prefix}_eyebrow`] || ''}
-                          onChange={(e) =>
-                            setSettings({ ...settings, [`heading_${sec.prefix}_eyebrow`]: e.target.value })
-                          }
-                          className={inputClass}
-                        />
-                      </div>
+                      {sec.hasEyebrow && (
+                        <div>
+                          <label className="text-[11px] font-semibold text-rustic block mb-1">Eyebrow Label</label>
+                          <input
+                            type="text"
+                            value={settings[`heading_${sec.prefix}_eyebrow`] || ''}
+                            onChange={(e) =>
+                              setSettings((prev) => ({ ...prev, [`heading_${sec.prefix}_eyebrow`]: e.target.value }))
+                            }
+                            className={inputClass}
+                          />
+                        </div>
+                      )}
                       <div>
                         <label className="text-[11px] font-semibold text-rustic block mb-1">Main Heading</label>
                         <input
                           type="text"
                           value={settings[`heading_${sec.prefix}_title`] || ''}
                           onChange={(e) =>
-                            setSettings({ ...settings, [`heading_${sec.prefix}_title`]: e.target.value })
+                            setSettings((prev) => ({ ...prev, [`heading_${sec.prefix}_title`]: e.target.value }))
                           }
                           className={inputClass}
                         />
@@ -1366,7 +1522,7 @@ export default function AdminView() {
                             type="text"
                             value={settings[`heading_${sec.prefix}_cta`] || ''}
                             onChange={(e) =>
-                              setSettings({ ...settings, [`heading_${sec.prefix}_cta`]: e.target.value })
+                              setSettings((prev) => ({ ...prev, [`heading_${sec.prefix}_cta`]: e.target.value }))
                             }
                             className={inputClass}
                           />
@@ -1375,6 +1531,214 @@ export default function AdminView() {
                     </div>
                   </div>
                 ))}
+
+                {/* Our Favorite Designs Heading */}
+                <div className="p-4 rounded-2xl bg-butter/25 border border-warm-cream/70 space-y-2.5">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-burgundy block">
+                    Section 5B: Our Favorite Designs Carousel
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="text-[11px] font-semibold text-rustic block mb-1">Carousel Heading</label>
+                      <input
+                        type="text"
+                        value={settings.heading_favorites_title || ''}
+                        onChange={(e) =>
+                          setSettings((prev) => ({ ...prev, heading_favorites_title: e.target.value }))
+                        }
+                        className={inputClass}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-semibold text-rustic block mb-1">Subtitle</label>
+                      <input
+                        type="text"
+                        value={settings.heading_favorites_subtitle || ''}
+                        onChange={(e) =>
+                          setSettings((prev) => ({ ...prev, heading_favorites_subtitle: e.target.value }))
+                        }
+                        className={inputClass}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* The SMOL Promise (3 Pillars) */}
+              <div className="bg-white rounded-3xl p-6 border border-warm-cream space-y-4">
+                <h3 className="font-serif text-lg text-stone-charcoal border-b border-warm-cream pb-2">
+                  The SMOL Promise (3 Quality Pillars)
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[11px] font-semibold text-rustic block mb-1">Section Eyebrow</label>
+                    <input
+                      type="text"
+                      value={settings.promise_eyebrow || ''}
+                      onChange={(e) => setSettings((prev) => ({ ...prev, promise_eyebrow: e.target.value }))}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-semibold text-rustic block mb-1">Section Heading</label>
+                    <input
+                      type="text"
+                      value={settings.promise_title || ''}
+                      onChange={(e) => setSettings((prev) => ({ ...prev, promise_title: e.target.value }))}
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {[1, 2, 3].map((num) => (
+                    <div key={num} className="p-3 rounded-2xl bg-butter/25 border border-warm-cream/70 space-y-2">
+                      <span className="text-[10px] font-bold uppercase text-burgundy">Pillar {num}</span>
+                      <input
+                        type="text"
+                        placeholder="Step label"
+                        value={settings[`promise_${num}_step`] || ''}
+                        onChange={(e) => setSettings((prev) => ({ ...prev, [`promise_${num}_step`]: e.target.value }))}
+                        className={inputClass}
+                      />
+                      <input
+                        type="text"
+                        placeholder="Title"
+                        value={settings[`promise_${num}_title`] || ''}
+                        onChange={(e) => setSettings((prev) => ({ ...prev, [`promise_${num}_title`]: e.target.value }))}
+                        className={inputClass}
+                      />
+                      <textarea
+                        rows={3}
+                        placeholder="Description"
+                        value={settings[`promise_${num}_body`] || ''}
+                        onChange={(e) => setSettings((prev) => ({ ...prev, [`promise_${num}_body`]: e.target.value }))}
+                        className={inputClass}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* The Story of SMOL (4 Chapters) */}
+              <div className="bg-white rounded-3xl p-6 border border-warm-cream space-y-4">
+                <h3 className="font-serif text-lg text-stone-charcoal border-b border-warm-cream pb-2">
+                  The Story of SMOL (Brand Story Chapters)
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[11px] font-semibold text-rustic block mb-1">Section Eyebrow</label>
+                    <input
+                      type="text"
+                      value={settings.story_eyebrow || ''}
+                      onChange={(e) => setSettings((prev) => ({ ...prev, story_eyebrow: e.target.value }))}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-semibold text-rustic block mb-1">Main Title</label>
+                    <input
+                      type="text"
+                      value={settings.story_title || ''}
+                      onChange={(e) => setSettings((prev) => ({ ...prev, story_title: e.target.value }))}
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {[1, 2, 3, 4].map((num) => (
+                    <div key={num} className="p-3.5 rounded-2xl bg-butter/25 border border-warm-cream/70 space-y-2">
+                      <span className="text-[10px] font-bold uppercase text-burgundy">Chapter 0{num}</span>
+                      <input
+                        type="text"
+                        placeholder="Chapter label"
+                        value={settings[`story_${num}_label`] || ''}
+                        onChange={(e) => setSettings((prev) => ({ ...prev, [`story_${num}_label`]: e.target.value }))}
+                        className={inputClass}
+                      />
+                      <input
+                        type="text"
+                        placeholder="Chapter heading"
+                        value={settings[`story_${num}_heading`] || ''}
+                        onChange={(e) => setSettings((prev) => ({ ...prev, [`story_${num}_heading`]: e.target.value }))}
+                        className={inputClass}
+                      />
+                      {num === 2 && (
+                        <input
+                          type="text"
+                          placeholder="Highlighted pull quote"
+                          value={settings.story_2_quote || ''}
+                          onChange={(e) => setSettings((prev) => ({ ...prev, story_2_quote: e.target.value }))}
+                          className={inputClass}
+                        />
+                      )}
+                      <textarea
+                        rows={4}
+                        placeholder="Chapter body (blank line separates paragraphs)"
+                        value={settings[`story_${num}_body`] || ''}
+                        onChange={(e) => setSettings((prev) => ({ ...prev, [`story_${num}_body`]: e.target.value }))}
+                        className={inputClass}
+                      />
+                    </div>
+                  ))}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[11px] font-semibold text-rustic block mb-1">Founder Sign-Off</label>
+                    <input
+                      type="text"
+                      value={settings.story_founder_name || ''}
+                      onChange={(e) => setSettings((prev) => ({ ...prev, story_founder_name: e.target.value }))}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-semibold text-rustic block mb-1">Story Location Tag</label>
+                    <input
+                      type="text"
+                      value={settings.story_location || ''}
+                      onChange={(e) => setSettings((prev) => ({ ...prev, story_location: e.target.value }))}
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {[
+                    { key: 'story_img_1', label: 'Chapter 1 Accent Image (optional)' },
+                    { key: 'story_img_2', label: 'Chapter 3 Accent Image (optional)' },
+                  ].map((imgField) => (
+                    <div key={imgField.key}>
+                      <label className="text-[11px] font-semibold text-rustic block mb-1">{imgField.label}</label>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          placeholder="Auto from catalogue if blank"
+                          value={settings[imgField.key] || ''}
+                          onChange={(e) => setSettings((prev) => ({ ...prev, [imgField.key]: e.target.value }))}
+                          className={inputClass}
+                        />
+                        <label className="cursor-pointer px-3 py-2 bg-butter hover:bg-warm-cream border border-warm-cream rounded-xl font-bold text-xs flex items-center gap-1 shrink-0">
+                          <Upload className="w-3.5 h-3.5 text-burgundy" />
+                          <span>Upload</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) =>
+                              handleFileUpload(e, (url) =>
+                                setSettings((prev) => ({ ...prev, [imgField.key]: url }))
+                              )
+                            }
+                          />
+                        </label>
+                      </div>
+                      {settings[imgField.key] && (
+                        <div className="mt-2 w-14 h-16 rounded-xl overflow-hidden border border-warm-cream bg-butter/20">
+                          <img src={settings[imgField.key]} alt="" className="w-full h-full object-cover" />
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
               </div>
 
               {/* Trust Bar */}
@@ -1390,14 +1754,14 @@ export default function AdminView() {
                         type="text"
                         placeholder="Title"
                         value={settings[`trust_${num}_title`] || ''}
-                        onChange={(e) => setSettings({ ...settings, [`trust_${num}_title`]: e.target.value })}
+                        onChange={(e) => setSettings((prev) => ({ ...prev, [`trust_${num}_title`]: e.target.value }))}
                         className={inputClass}
                       />
                       <input
                         type="text"
                         placeholder="Subtitle"
                         value={settings[`trust_${num}_sub`] || ''}
-                        onChange={(e) => setSettings({ ...settings, [`trust_${num}_sub`]: e.target.value })}
+                        onChange={(e) => setSettings((prev) => ({ ...prev, [`trust_${num}_sub`]: e.target.value }))}
                         className={inputClass}
                       />
                     </div>
@@ -1415,7 +1779,7 @@ export default function AdminView() {
                   <input
                     type="text"
                     value={settings.footer_copyright || ''}
-                    onChange={(e) => setSettings({ ...settings, footer_copyright: e.target.value })}
+                    onChange={(e) => setSettings((prev) => ({ ...prev, footer_copyright: e.target.value }))}
                     className={inputClass}
                   />
                 </div>
@@ -1424,7 +1788,7 @@ export default function AdminView() {
                   <input
                     type="text"
                     value={settings.footer_quote || ''}
-                    onChange={(e) => setSettings({ ...settings, footer_quote: e.target.value })}
+                    onChange={(e) => setSettings((prev) => ({ ...prev, footer_quote: e.target.value }))}
                     className={inputClass}
                   />
                 </div>
@@ -1434,28 +1798,34 @@ export default function AdminView() {
                     <input
                       type="text"
                       value={settings.footer_logo || ''}
-                      onChange={(e) => setSettings({ ...settings, footer_logo: e.target.value })}
+                      onChange={(e) => setSettings((prev) => ({ ...prev, footer_logo: e.target.value }))}
                       className={inputClass}
                     />
                     <label className="cursor-pointer px-3 py-2 bg-butter hover:bg-warm-cream border border-warm-cream rounded-xl font-bold text-xs flex items-center gap-1 shrink-0">
                       <Upload className="w-4 h-4 text-burgundy" />
-                      <span>Upload</span>
+                      <span>{uploadingImage ? 'Uploading...' : 'Upload'}</span>
                       <input
                         type="file"
                         accept="image/*"
                         className="hidden"
                         onChange={(e) =>
-                          handleFileUpload(e, (url) => setSettings({ ...settings, footer_logo: url }))
+                          handleFileUpload(e, (url) => setSettings((prev) => ({ ...prev, footer_logo: url })))
                         }
                       />
                     </label>
                   </div>
+                  {settings.footer_logo && (
+                    <div className="mt-2 p-3 rounded-xl border border-warm-cream bg-white inline-block">
+                      <img src={settings.footer_logo} alt="Footer logo preview" className="h-12 w-auto object-contain" />
+                    </div>
+                  )}
                 </div>
               </div>
 
               <button
                 type="submit"
-                className="w-full py-3 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-bold text-xs shadow-md transition"
+                disabled={uploadingImage || savingAction}
+                className="w-full py-3 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-bold text-xs shadow-md transition disabled:opacity-60"
               >
                 Save Headings &amp; Copy to Database
               </button>
@@ -1535,20 +1905,28 @@ export default function AdminView() {
                     />
                     <label className="cursor-pointer px-4 py-2.5 bg-butter hover:bg-warm-cream border border-warm-cream rounded-xl font-bold text-xs flex items-center gap-1.5 shrink-0">
                       <Upload className="w-4 h-4 text-burgundy" />
-                      <span>Upload</span>
+                      <span>{uploadingImage ? 'Uploading...' : 'Upload'}</span>
                       <input
                         type="file"
                         accept="image/*"
                         className="hidden"
                         onChange={(e) =>
-                          handleFileUpload(e, (url) => setNewCategoryForm({ ...newCategoryForm, image: url }))
+                          handleFileUpload(e, (url) =>
+                            setNewCategoryForm((prev) => ({ ...prev, image: url }))
+                          )
                         }
                       />
                     </label>
                   </div>
+                  {newCategoryForm.image && (
+                    <div className="w-20 h-20 rounded-xl overflow-hidden border border-warm-cream bg-butter/20">
+                      <img src={newCategoryForm.image} alt="Category preview" className="w-full h-full object-cover" />
+                    </div>
+                  )}
                   <button
                     type="submit"
-                    className="px-5 py-2.5 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-bold text-xs shadow-sm"
+                    disabled={uploadingImage || savingAction}
+                    className="px-5 py-2.5 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-bold text-xs shadow-sm disabled:opacity-60"
                   >
                     Save Category to Database
                   </button>
@@ -1574,7 +1952,10 @@ export default function AdminView() {
                     </div>
                     <div className="flex items-center gap-2">
                       <button
-                        onClick={() => setEditingCategory(cat)}
+                        onClick={() => {
+                          setModalError('');
+                          setEditingCategory(cat);
+                        }}
                         className="flex-1 py-2.5 rounded-xl border border-warm-cream bg-butter/40 hover:bg-butter text-xs font-bold text-stone-charcoal flex items-center justify-center gap-1.5 transition"
                       >
                         <Edit className="w-3.5 h-3.5 text-burgundy" />
@@ -1609,7 +1990,10 @@ export default function AdminView() {
                   </p>
                 </div>
                 <button
-                  onClick={() => setIsNewProductModalOpen(true)}
+                  onClick={() => {
+                    setModalError('');
+                    setIsNewProductModalOpen(true);
+                  }}
                   className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-burgundy hover:bg-burgundy-hover text-white text-xs font-bold shadow-sm transition w-fit"
                 >
                   <Plus className="w-4 h-4" />
@@ -1673,7 +2057,10 @@ export default function AdminView() {
                           <td className="py-3 px-4 text-right">
                             <div className="flex items-center justify-end gap-1.5">
                               <button
-                                onClick={() => setEditingProduct(product)}
+                                onClick={() => {
+                                  setModalError('');
+                                  setEditingProduct(product);
+                                }}
                                 className="p-1.5 rounded-lg text-rustic hover:text-burgundy hover:bg-butter transition"
                               >
                                 <Edit className="w-4 h-4" />
@@ -2199,17 +2586,58 @@ export default function AdminView() {
                     </div>
                     <div>
                       <label className="font-semibold text-rustic block mb-1">
-                        Splash Duration (milliseconds, e.g. 2600)
+                        Splash Duration (milliseconds, e.g. 4000)
                       </label>
                       <input
                         type="number"
                         min="500"
                         max="10000"
                         step="100"
-                        value={settings.splash_duration || '2600'}
-                        onChange={(e) => setSettings({ ...settings, splash_duration: e.target.value })}
+                        value={settings.splash_duration || '4000'}
+                        onChange={(e) => setSettings((prev) => ({ ...prev, splash_duration: e.target.value }))}
                         className={inputClass}
                       />
+                    </div>
+                    <div>
+                      <label className="font-semibold text-rustic flex items-center gap-1 mb-1">
+                        <Film className="w-3.5 h-3.5 text-burgundy" />
+                        <span>Splash Intro Video (MP4 / WebM under 14 MB)</span>
+                      </label>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={settings.splash_video || ''}
+                          onChange={(e) => setSettings((prev) => ({ ...prev, splash_video: e.target.value }))}
+                          placeholder="/assets/splash-screen.mp4"
+                          className={inputClass}
+                        />
+                        <label className="cursor-pointer px-3 py-2 bg-butter hover:bg-warm-cream border border-warm-cream rounded-xl font-bold text-xs flex items-center gap-1 shrink-0">
+                          <Upload className="w-3.5 h-3.5 text-burgundy" />
+                          <span>{uploadingImage ? 'Uploading...' : 'Upload Video'}</span>
+                          <input
+                            type="file"
+                            accept="video/mp4,video/webm,video/quicktime"
+                            className="hidden"
+                            onChange={(e) =>
+                              handleFileUpload(e, (url) =>
+                                setSettings((prev) => ({ ...prev, splash_video: url }))
+                              )
+                            }
+                          />
+                        </label>
+                      </div>
+                      {settings.splash_video && (
+                        <div className="mt-2 aspect-[16/7] rounded-xl overflow-hidden border border-warm-cream bg-stone-charcoal">
+                          <video
+                            src={settings.splash_video}
+                            autoPlay
+                            muted
+                            loop
+                            playsInline
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -2553,7 +2981,20 @@ export default function AdminView() {
             </div>
 
             <div className="space-y-3">
-              <div className="grid grid-cols-2 gap-2">
+              {modalError && (
+                <div className="p-3 rounded-2xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{modalError}</span>
+                </div>
+              )}
+
+              {BANNER_USAGE_NOTES[editingBanner.type] && (
+                <div className="p-3 rounded-2xl bg-butter/40 border border-warm-cream text-[11px] text-rustic leading-relaxed">
+                  <strong className="text-burgundy">Where this appears:</strong> {BANNER_USAGE_NOTES[editingBanner.type]}
+                </div>
+              )}
+
+              <div className="grid grid-cols-3 gap-2">
                 <div>
                   <label className="font-bold text-stone-charcoal block mb-1">Eyebrow / Badge</label>
                   <input
@@ -2561,6 +3002,18 @@ export default function AdminView() {
                     value={editingBanner.badge || ''}
                     onChange={(e) => setEditingBanner({ ...editingBanner, badge: e.target.value })}
                     placeholder="e.g. The Inner Circle"
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-stone-charcoal block mb-1">Display Order</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={editingBanner.sort_order ?? 1}
+                    onChange={(e) =>
+                      setEditingBanner({ ...editingBanner, sort_order: parseInt(e.target.value || '1', 10) })
+                    }
                     className={inputClass}
                   />
                 </div>
@@ -2626,7 +3079,9 @@ export default function AdminView() {
               </div>
 
               <div>
-                <label className="font-bold text-stone-charcoal block mb-1">Banner Image / Video URL</label>
+                <label className="font-bold text-stone-charcoal block mb-1">
+                  {editingBanner.type === 'hero' ? 'Banner Image or Video URL' : 'Banner Image URL'}
+                </label>
                 <div className="flex gap-2">
                   <input
                     type="text"
@@ -2639,10 +3094,12 @@ export default function AdminView() {
                     <span>{uploadingImage ? 'Uploading...' : 'Upload'}</span>
                     <input
                       type="file"
-                      accept="image/*,video/*"
+                      accept={editingBanner.type === 'hero' ? 'image/*,video/*' : 'image/*'}
                       className="hidden"
                       onChange={(e) =>
-                        handleFileUpload(e, (url) => setEditingBanner({ ...editingBanner, image: url }))
+                        handleFileUpload(e, (url) =>
+                          setEditingBanner((prev) => (prev ? { ...prev, image: url } : prev))
+                        )
                       }
                     />
                   </label>
@@ -2675,10 +3132,11 @@ export default function AdminView() {
                 </button>
                 <button
                   type="button"
+                  disabled={uploadingImage || savingAction}
                   onClick={() => handleSaveBanner(editingBanner)}
-                  className="flex-1 py-2.5 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-bold shadow-sm"
+                  className="flex-1 py-2.5 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-bold shadow-sm disabled:opacity-60"
                 >
-                  Save to Database
+                  {savingAction ? 'Saving...' : 'Save to Database'}
                 </button>
               </div>
             </div>
@@ -2699,6 +3157,12 @@ export default function AdminView() {
               </button>
             </div>
             <div className="space-y-3">
+              {modalError && (
+                <div className="p-3 rounded-2xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{modalError}</span>
+                </div>
+              )}
               <div>
                 <label className="font-bold text-stone-charcoal block mb-1">Category Name</label>
                 <input
@@ -2743,11 +3207,18 @@ export default function AdminView() {
                       accept="image/*"
                       className="hidden"
                       onChange={(e) =>
-                        handleFileUpload(e, (url) => setEditingCategory({ ...editingCategory, image: url }))
+                        handleFileUpload(e, (url) =>
+                          setEditingCategory((prev) => (prev ? { ...prev, image: url } : prev))
+                        )
                       }
                     />
                   </label>
                 </div>
+                {editingCategory.image && (
+                  <div className="mt-2 w-20 h-20 rounded-xl overflow-hidden border border-warm-cream bg-butter/20">
+                    <img src={editingCategory.image} alt="Category preview" className="w-full h-full object-cover" />
+                  </div>
+                )}
               </div>
               <div className="pt-2 flex gap-2">
                 <button
@@ -2759,10 +3230,11 @@ export default function AdminView() {
                 </button>
                 <button
                   type="button"
+                  disabled={uploadingImage || savingAction}
                   onClick={() => handleSaveCategory(editingCategory)}
-                  className="flex-1 py-2.5 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-bold shadow-sm"
+                  className="flex-1 py-2.5 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-bold shadow-sm disabled:opacity-60"
                 >
-                  Save Category
+                  {savingAction ? 'Saving...' : 'Save Category'}
                 </button>
               </div>
             </div>
@@ -2866,6 +3338,12 @@ export default function AdminView() {
             </div>
 
             <div className="space-y-3">
+              {modalError && (
+                <div className="p-3 rounded-2xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{modalError}</span>
+                </div>
+              )}
               <div>
                 <label className="font-bold text-stone-charcoal block mb-1">Product Title</label>
                 <input
@@ -2933,7 +3411,7 @@ export default function AdminView() {
                   <label className="font-bold text-stone-charcoal block mb-1">Original (₹)</label>
                   <input
                     type="number"
-                    value={editingProduct.originalPrice || editingProduct.original_price}
+                    value={editingProduct.originalPrice ?? editingProduct.original_price ?? ''}
                     onChange={(e) =>
                       setEditingProduct({
                         ...editingProduct,
@@ -3095,8 +3573,12 @@ export default function AdminView() {
                     multiple
                     className="hidden"
                     onChange={(e) =>
-                      handleProductImagesUpload(e, editingProduct.images, (nextImages) =>
-                        setEditingProduct({ ...editingProduct, images: nextImages })
+                      handleProductImagesUpload(e, (urls) =>
+                        setEditingProduct((prev) =>
+                          prev
+                            ? { ...prev, images: [...(Array.isArray(prev.images) ? prev.images : []), ...urls] }
+                            : prev
+                        )
                       )
                     }
                   />
@@ -3161,10 +3643,11 @@ export default function AdminView() {
                 </button>
                 <button
                   type="button"
+                  disabled={uploadingImage || savingAction}
                   onClick={() => handleSaveProduct(editingProduct)}
-                  className="flex-1 py-2.5 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-bold shadow-sm"
+                  className="flex-1 py-2.5 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-bold shadow-sm disabled:opacity-60"
                 >
-                  Save Changes
+                  {savingAction ? 'Saving...' : 'Save Changes'}
                 </button>
               </div>
             </div>
@@ -3186,6 +3669,12 @@ export default function AdminView() {
             </div>
 
             <form onSubmit={handleCreateProduct} className="space-y-3">
+              {modalError && (
+                <div className="p-3 rounded-2xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{modalError}</span>
+                </div>
+              )}
               <div>
                 <label className="font-bold text-stone-charcoal block mb-1">Product Title</label>
                 <input
@@ -3270,8 +3759,11 @@ export default function AdminView() {
                     multiple
                     className="hidden"
                     onChange={(e) =>
-                      handleProductImagesUpload(e, newProductForm.images, (nextImages) =>
-                        setNewProductForm({ ...newProductForm, images: nextImages })
+                      handleProductImagesUpload(e, (urls) =>
+                        setNewProductForm((prev) => ({
+                          ...prev,
+                          images: [...(Array.isArray(prev.images) ? prev.images : []), ...urls],
+                        }))
                       )
                     }
                   />
@@ -3420,9 +3912,10 @@ export default function AdminView() {
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-2.5 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-bold shadow-sm"
+                  disabled={uploadingImage || savingAction}
+                  className="flex-1 py-2.5 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-bold shadow-sm disabled:opacity-60"
                 >
-                  Save Product to DB
+                  {savingAction ? 'Saving...' : 'Save Product to DB'}
                 </button>
               </div>
             </form>
