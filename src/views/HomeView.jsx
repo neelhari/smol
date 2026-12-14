@@ -89,6 +89,8 @@ export default function HomeView() {
   const newArrivalsBanners = banners.filter((b) => b.type === 'new_arrivals' && b.is_active);
   const timelessBanner = banners.find((b) => b.type === 'timeless' && b.is_active);
   const spotlightBanners = banners.filter((b) => b.type === 'spotlight' && b.is_active);
+  const allFavoriteBanners = banners.filter((b) => b.type === 'favorite_designs');
+  const activeFavoriteBanners = allFavoriteBanners.filter((b) => b.is_active);
   const innerCircleBanner = banners.find((b) => b.type === 'inner_circle' && b.is_active);
 
   const renderParagraphs = (raw, fallbackParagraphs) => {
@@ -108,10 +110,45 @@ export default function HomeView() {
 
   const currentHero = heroBanners[activeSlide] || heroBanners[0];
 
-  // Specific product slices
+  // Specific product slices & Favorite Designs carousel source
   const newArrivalsList = products.filter((p) => p.isNew || p.is_new).slice(0, 4);
   const bestsellersList = products.filter((p) => p.isBestseller || p.is_bestseller).slice(0, 4);
-  const favoriteDesignsList = products.slice(0, 6);
+  const favoriteDesignsList =
+    allFavoriteBanners.length > 0
+      ? activeFavoriteBanners.map((b) => ({
+          id: b.id,
+          title: b.title || 'Featured Design',
+          subtitle: b.subtitle || '',
+          badge: b.badge || 'SMOL',
+          image: b.image,
+          target_category: b.target_category || 'rings',
+        }))
+      : products.slice(0, 6).map((p) => ({
+          id: p.id,
+          title: p.name,
+          subtitle: p.subtitle || `Handcrafted ${p.category} edit`,
+          badge: 'SMOL',
+          image: p.images?.[0],
+          target_category: `product:${p.id}`,
+        }));
+
+  const safeFavoriteIndex =
+    favoriteDesignsList.length > 0 ? favoriteIndex % favoriteDesignsList.length : 0;
+
+  const openFavoriteTarget = (item) => {
+    const target = String(item?.target_category || 'rings');
+    if (target.startsWith('product:')) {
+      const prodId = target.slice(8);
+      const matched = products.find((p) => p.id === prodId);
+      if (matched) {
+        setSelectedProduct(matched);
+        return;
+      }
+      setActiveCategory('rings');
+      return;
+    }
+    setActiveCategory(target || 'rings');
+  };
 
   // Auto-advance Our Favorite Designs carousel every 4 seconds
   useEffect(() => {
@@ -1135,9 +1172,9 @@ export default function HomeView() {
 
             {/* Stacked Cards */}
             <div className="relative w-full h-full flex items-center justify-center">
-              {favoriteDesignsList.map((product, idx) => {
+              {favoriteDesignsList.map((item, idx) => {
                 const total = favoriteDesignsList.length;
-                let diff = idx - favoriteIndex;
+                let diff = idx - safeFavoriteIndex;
                 if (diff > total / 2) diff -= total;
                 if (diff < -total / 2) diff += total;
 
@@ -1156,22 +1193,22 @@ export default function HomeView() {
                           ? '-translate-x-[205px] sm:-translate-x-[350px] md:-translate-x-[410px] scale-[0.70] z-10 opacity-75 brightness-50'
                           : 'translate-x-[205px] sm:translate-x-[350px] md:translate-x-[410px] scale-[0.70] z-10 opacity-75 brightness-50';
 
-                const nextProduct =
+                const nextItem =
                   favoriteDesignsList[(idx + 1) % favoriteDesignsList.length];
 
                 return (
                   <div
-                    key={product.id}
+                    key={item.id}
                     onClick={() => {
                       if (favoriteSwipedRef.current) return;
-                      if (isCenter) setSelectedProduct(product);
+                      if (isCenter) openFavoriteTarget(item);
                       else setFavoriteIndex(idx);
                     }}
                     className={`absolute w-[235px] sm:w-[300px] md:w-[325px] h-[350px] sm:h-[440px] rounded-2xl overflow-hidden cursor-pointer shadow-2xl transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${translateClass}`}
                   >
                     <img
-                      src={product.images?.[0]}
-                      alt={product.name}
+                      src={item.image}
+                      alt={item.title}
                       className="w-full h-full object-cover"
                     />
 
@@ -1183,10 +1220,10 @@ export default function HomeView() {
                       <>
                         <div className="absolute top-3 left-3 right-3 flex items-center justify-between text-white/95 text-[10px] sm:text-xs font-medium drop-shadow">
                           <span className="truncate pr-2">
-                            {product.subtitle || `Handcrafted ${product.category} edit`}
+                            {item.subtitle || item.title}
                           </span>
                           <span className="px-2 py-0.5 rounded-full bg-black/45 backdrop-blur-xs text-[9px] uppercase tracking-wider shrink-0">
-                            SMOL
+                            {item.badge || 'SMOL'}
                           </span>
                         </div>
 
@@ -1197,37 +1234,37 @@ export default function HomeView() {
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                setSelectedProduct(product);
+                                openFavoriteTarget(item);
                               }}
                               className="flex items-center gap-1.5 bg-black/65 hover:bg-black/80 backdrop-blur-md text-white rounded-lg p-1.5 text-left border border-white/15 transition"
                             >
                               <img
-                                src={product.images?.[0]}
-                                alt={product.name}
+                                src={item.image}
+                                alt={item.title}
                                 className="w-7 h-7 sm:w-8 sm:h-8 rounded object-cover shrink-0"
                               />
                               <span className="text-[9px] sm:text-[10px] font-medium leading-tight line-clamp-2 flex-1">
-                                {product.name}
+                                {item.title}
                               </span>
                               <ChevronRight className="w-3.5 h-3.5 text-white/80 shrink-0" />
                             </button>
 
-                            {nextProduct && (
+                            {nextItem && (
                               <button
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  setSelectedProduct(nextProduct);
+                                  openFavoriteTarget(nextItem);
                                 }}
                                 className="flex items-center gap-1.5 bg-black/65 hover:bg-black/80 backdrop-blur-md text-white rounded-lg p-1.5 text-left border border-white/15 transition"
                               >
                                 <img
-                                  src={nextProduct.images?.[0]}
-                                  alt={nextProduct.name}
+                                  src={nextItem.image}
+                                  alt={nextItem.title}
                                   className="w-7 h-7 sm:w-8 sm:h-8 rounded object-cover shrink-0"
                                 />
                                 <span className="text-[9px] sm:text-[10px] font-medium leading-tight line-clamp-2 flex-1">
-                                  {nextProduct.name}
+                                  {nextItem.title}
                                 </span>
                                 <ChevronRight className="w-3.5 h-3.5 text-white/80 shrink-0" />
                               </button>
@@ -1236,16 +1273,16 @@ export default function HomeView() {
 
                           {/* Story-style Progress Bars */}
                           <div className="flex items-center gap-1.5 px-1">
-                            {favoriteDesignsList.map((item, barIdx) => (
+                            {favoriteDesignsList.map((barItem, barIdx) => (
                               <button
-                                key={item.id}
+                                key={barItem.id}
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   setFavoriteIndex(barIdx);
                                 }}
                                 aria-label={`View design ${barIdx + 1}`}
-                                className={`h-1 flex-1 rounded-full transition-all ${barIdx === favoriteIndex ? 'bg-white' : 'bg-white/40'
+                                className={`h-1 flex-1 rounded-full transition-all ${barIdx === safeFavoriteIndex ? 'bg-white' : 'bg-white/40'
                                   }`}
                               />
                             ))}

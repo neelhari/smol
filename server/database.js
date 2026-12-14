@@ -729,6 +729,28 @@ export async function seedDatabaseIfEmpty() {
     }
   }
 
+  // Seed default "Our Favorite Designs" carousel slides only when none exist yet
+  const favCountRow = await get("SELECT COUNT(*) as cnt FROM banners WHERE type = 'favorite_designs'");
+  if (!favCountRow || Number(favCountRow.cnt) === 0) {
+    const defaultFavoriteBanners = [
+      ['favorite-1', 'favorite_designs', 'Classic Solitaire Ring', '18K Yellow Gold Polish / 925 Silver', 'Shop Now', '/assets/products/classic-solitaire.jpg', 'product:classic-solitaire-ring', 'SMOL', 1, 1],
+      ['favorite-2', 'favorite_designs', 'Infinity Gold Ring', 'Handcrafted everyday sparkle', 'Shop Now', '/assets/products/infinity-gold.jpg', 'product:infinity-gold-ring', 'SMOL', 2, 1],
+      ['favorite-3', 'favorite_designs', 'Pearl Accent Ring', 'Lustrous freshwater accent', 'Shop Now', '/assets/products/pearl-accent.jpg', 'product:pearl-accent-ring', 'SMOL', 3, 1],
+      ['favorite-4', 'favorite_designs', 'Floral Drop Earrings', 'Delicate botanical motifs', 'Shop Now', '/assets/products/floral-drop.jpg', 'product:floral-drop-earrings', 'SMOL', 4, 1],
+      ['favorite-5', 'favorite_designs', 'Minimal Gold Necklace', 'Classic everyday pendant', 'Shop Now', '/assets/products/minimal-necklace.jpg', 'product:minimal-gold-necklace', 'SMOL', 5, 1],
+      ['favorite-6', 'favorite_designs', 'Sleek Engraved Bangle', 'Minimalist oval cuff', 'Shop Now', '/assets/products/sleek-bangle.jpg', 'product:sleek-engraved-bangle', 'SMOL', 6, 1],
+    ];
+    for (const b of defaultFavoriteBanners) {
+      const existing = await get('SELECT id FROM banners WHERE id = ?', [b[0]]);
+      if (!existing) {
+        await run(
+          'INSERT INTO banners (id, type, title, subtitle, cta, image, target_category, badge, sort_order, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          b
+        );
+      }
+    }
+  }
+
   // Upgrade legacy burgundy timeless banner images to the clean warm-beige banner
   await run(
     `UPDATE banners

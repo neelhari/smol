@@ -35,29 +35,106 @@ import {
 import { useShop } from '../context/ShopContext';
 import SmolLogo from '../components/SmolLogo';
 
-const BANNER_GROUPS = [
-  { id: 'all', label: 'All Banners' },
-  { id: 'hero', label: 'Homepage Hero' },
-  { id: 'promo', label: 'New Arrivals & Below Categories' },
-  { id: 'spotlight', label: 'SMOL Designs Spotlights' },
-  { id: 'inner_circle', label: 'Pre-Footer Split Banner' },
-  { id: 'category_banner', label: 'Category Page Top Banner' },
+const BANNER_SECTIONS = [
+  {
+    id: 'hero',
+    step: '1',
+    label: 'Top Hero Slideshow',
+    shortLabel: '1. Hero Slideshow',
+    description: 'Full-width photo or video slider at the very top of your homepage.',
+    canAdd: true,
+    addLabel: 'Add Hero Slide',
+    minKeep: 1,
+    gridCols: 'md:grid-cols-2',
+    aspectClass: 'aspect-[16/8]',
+  },
+  {
+    id: 'timeless',
+    step: '2',
+    label: 'Below Categories Promo Banner',
+    shortLabel: '2. Below Categories',
+    description: 'Full-width warm-beige banner right below the burgundy Categories row.',
+    canAdd: false,
+    minKeep: 1,
+    gridCols: 'md:grid-cols-2',
+    aspectClass: 'aspect-[16/8]',
+  },
+  {
+    id: 'new_arrivals',
+    step: '3',
+    label: 'New Arrivals (3-Card Showcase)',
+    shortLabel: '3. New Arrivals',
+    description: 'The 3-photo block under New Arrivals. Card #1 is the tall left image, #2 is top-right, #3 is bottom-right.',
+    canAdd: true,
+    addLabel: 'Add New Arrivals Card',
+    minKeep: 3,
+    gridCols: 'md:grid-cols-3',
+    aspectClass: 'aspect-[4/3]',
+  },
+  {
+    id: 'spotlight',
+    step: '4',
+    label: 'Featured Spotlights (4-Card Grid)',
+    shortLabel: '4. Featured Spotlights',
+    description: 'The 2-column staggered image showcase below Bestsellers ("Featured Spotlights").',
+    canAdd: true,
+    addLabel: 'Add Spotlight Card',
+    minKeep: 2,
+    gridCols: 'md:grid-cols-2',
+    aspectClass: 'aspect-[16/10]',
+  },
+  {
+    id: 'favorite_designs',
+    step: '5',
+    label: 'Our Favorite Designs (3D Carousel)',
+    shortLabel: '5. Favorite Designs',
+    description: 'The 3D stacked card carousel below "The Story of SMOL". Upload custom photos and link each card to a Product or Category.',
+    canAdd: true,
+    addLabel: 'Add Favorite Slide',
+    minKeep: 1,
+    gridCols: 'sm:grid-cols-2 md:grid-cols-3',
+    aspectClass: 'aspect-[4/5]',
+  },
+  {
+    id: 'inner_circle',
+    step: '6',
+    label: 'Pre-Footer Split Banner',
+    shortLabel: '6. Pre-Footer Split',
+    description: 'Half-photo, half-emerald green banner right above the Footer.',
+    canAdd: false,
+    minKeep: 1,
+    gridCols: 'md:grid-cols-2',
+    aspectClass: 'aspect-[16/8]',
+  },
+  {
+    id: 'category_banner',
+    step: '7',
+    label: 'Category Page Top Banner',
+    shortLabel: '7. Category Page Header',
+    description: 'Top header image shown inside Category pages (Rings, Earrings, Necklaces, etc.).',
+    canAdd: false,
+    minKeep: 1,
+    gridCols: 'md:grid-cols-2',
+    aspectClass: 'aspect-[16/8]',
+  },
 ];
 
 const BANNER_TYPE_LABELS = {
-  hero: 'Homepage Hero Carousel',
+  hero: 'Top Hero Slideshow',
+  timeless: 'Below Categories Promo Banner',
   new_arrivals: 'New Arrivals — 3-Card Showcase',
-  timeless: 'Below Categories — Promo Banner',
-  spotlight: 'SMOL Designs — Spotlight Grid',
+  spotlight: 'Featured Spotlights — Card Grid',
+  favorite_designs: 'Our Favorite Designs — 3D Carousel',
   inner_circle: 'Pre-Footer Split Banner',
   category_banner: 'Category Page Top Banner',
 };
 
 const BANNER_USAGE_NOTES = {
   hero: 'Displays full-bleed photo or MP4/WebM video in the top carousel. Clicking opens the Target Category (title & subtitle are used for accessibility/alt text).',
-  new_arrivals: 'Powers the 3-card New Arrivals editorial layout (Slot 1 = tall left card, Slot 2 = top right, Slot 3 = bottom right). Displays Image + Title.',
+  new_arrivals: 'Powers the 3-card New Arrivals editorial layout (Order #1 = Left Tall Card, Order #2 = Top-Right Card, Order #3 = Bottom-Right Card). Displays Image + Title.',
   timeless: 'Displays full-bleed background below Categories using Title, Badge, Subtitle, and Image with 2 product cards layered over it.',
-  spotlight: 'Displays in the 2-column SMOL Designs staggered showcase below Bestsellers. Uses Image + Title + Target Category.',
+  spotlight: 'Displays in the 2-column Featured Spotlights staggered showcase below Bestsellers. Uses Image + Title + Target Category.',
+  favorite_designs: 'Displays as a portrait card in the "Our Favorite Designs" 3D stacked carousel. Upload custom photography and pick any Product or Category to open when tapped.',
   inner_circle: 'Displays right before the Footer using Badge, Title, Subtitle, Button Text (CTA), Image, and Target Category.',
   category_banner: 'Displays as the top header banner inside Category pages using Badge, Subtitle, and Image.',
 };
@@ -76,7 +153,6 @@ export default function AdminView() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [dbMode, setDbMode] = useState('checking'); // checking | mysql | sqlite | offline
   const [dbError, setDbError] = useState('');
-  const [loadingData, setLoadingData] = useState(false);
 
   const [stats, setStats] = useState({ totalOrders: 0, totalRevenue: 0, totalProducts: 0, lowStockCount: 0 });
   const [banners, setBanners] = useState([]);
@@ -230,7 +306,6 @@ export default function AdminView() {
   }, [adminFetch]);
 
   const fetchAllData = useCallback(async () => {
-    setLoadingData(true);
     setDbError('');
     try {
       const [
@@ -286,8 +361,6 @@ export default function AdminView() {
       console.error('Failed to load admin data:', err);
       setDbMode('offline');
       setDbError(err.message || 'Failed to sync with backend server');
-    } finally {
-      setLoadingData(false);
     }
   }, [safeFetch, fetchShiprocketPickups]);
 
@@ -525,6 +598,15 @@ export default function AdminView() {
         image: '/assets/products/ad-solitaires.jpg',
         target_category: 'rings',
         badge: '',
+      },
+      favorite_designs: {
+        type: 'favorite_designs',
+        title: 'Featured Design',
+        subtitle: 'Handcrafted everyday sparkle',
+        cta: 'Shop Now',
+        image: '/assets/products/classic-solitaire.jpg',
+        target_category: products[0]?.id ? `product:${products[0].id}` : 'rings',
+        badge: 'SMOL',
       },
     };
     const tpl = templates[type] || templates.hero;
@@ -944,12 +1026,6 @@ export default function AdminView() {
     { id: 'settings', label: 'Store Rules', icon: Settings },
   ];
 
-  const filteredBanners = banners.filter((b) => {
-    if (bannerFilter === 'all') return true;
-    if (bannerFilter === 'promo') return b.type === 'new_arrivals' || b.type === 'timeless';
-    return b.type === bannerFilter;
-  });
-
   const inputClass =
     'w-full bg-butter/35 border border-warm-cream rounded-xl p-2.5 text-xs text-stone-charcoal outline-none focus:border-burgundy focus:bg-white transition';
 
@@ -1119,17 +1195,6 @@ export default function AdminView() {
             Signed in as <strong className="text-stone-charcoal">{adminUser.email}</strong>
           </div>
           <button
-            onClick={() => {
-              fetchAllData();
-              showToast('Synced with database');
-            }}
-            disabled={loadingData}
-            className="w-full py-2 px-3 rounded-xl border border-warm-cream text-xs font-semibold text-rustic hover:bg-butter/60 flex items-center justify-center gap-1.5 transition disabled:opacity-60"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loadingData ? 'animate-spin' : ''}`} />
-            <span>{loadingData ? 'Syncing...' : 'Sync Database'}</span>
-          </button>
-          <button
             onClick={() => setCurrentView('home')}
             className="w-full py-2.5 px-3 rounded-xl bg-butter hover:bg-warm-cream text-stone-charcoal text-xs font-bold flex items-center justify-center gap-1.5 transition"
           >
@@ -1278,173 +1343,260 @@ export default function AdminView() {
           )}
 
           {/* ============================================================== */}
-          {/* 2. BANNERS (With Organized Filter Buttons & Full CRUD!) */}
+          {/* 2. BANNERS (Organized Top → Bottom by Exact Website Section)   */}
           {/* ============================================================== */}
           {activeTab === 'banners' && (
             <div className="space-y-6">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <h1 className="font-serif text-2xl sm:text-3xl font-normal text-stone-charcoal">
-                    Banners Manager
-                  </h1>
-                  <p className="text-xs text-rustic">
-                    Every storefront hero slide, New Arrivals card, Spotlight, and Promo banner — filterable by section.
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={savingAction}
-                    onClick={() => handleAddBanner('hero')}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-burgundy hover:bg-burgundy-hover text-white text-xs font-semibold shadow-sm transition disabled:opacity-60"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Add Hero Slide</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={savingAction}
-                    onClick={() => handleAddBanner('spotlight')}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-burgundy text-burgundy hover:bg-burgundy hover:text-white text-xs font-semibold transition disabled:opacity-60"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Add Spotlight</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={savingAction}
-                    onClick={() => handleAddBanner('new_arrivals')}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-warm-cream bg-white hover:bg-butter text-stone-charcoal text-xs font-semibold transition disabled:opacity-60"
-                  >
-                    <Plus className="w-3.5 h-3.5 text-burgundy" />
-                    <span>Add New Arrivals Card</span>
-                  </button>
-                </div>
+              <div>
+                <h1 className="font-serif text-2xl sm:text-3xl font-normal text-stone-charcoal">
+                  Website Banners (Top to Bottom)
+                </h1>
+                <p className="text-xs text-rustic mt-0.5">
+                  Arranged in the exact order shown on your website — pick a section or scroll down to edit images, text, or add new slides.
+                </p>
               </div>
 
-              {/* Section Filter Buttons */}
-              <div className="flex flex-wrap gap-2 bg-white p-2.5 rounded-2xl border border-warm-cream/80">
-                {BANNER_GROUPS.map((grp) => {
-                  const active = bannerFilter === grp.id;
+              {/* Jump to Section Pill Bar */}
+              <div className="flex flex-wrap gap-2 bg-white p-3 rounded-2xl border border-warm-cream/80 shadow-xs">
+                <button
+                  type="button"
+                  onClick={() => setBannerFilter('all')}
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition ${
+                    bannerFilter === 'all'
+                      ? 'bg-burgundy text-white shadow-xs'
+                      : 'bg-butter/50 text-stone-charcoal hover:bg-butter'
+                  }`}
+                >
+                  All Sections ({banners.length})
+                </button>
+                {BANNER_SECTIONS.map((sec) => {
+                  const count = banners.filter((b) => b.type === sec.id).length;
+                  const active = bannerFilter === sec.id;
                   return (
                     <button
-                      key={grp.id}
-                      onClick={() => setBannerFilter(grp.id)}
+                      key={sec.id}
+                      type="button"
+                      onClick={() => setBannerFilter(sec.id)}
                       className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition ${
                         active
                           ? 'bg-burgundy text-white shadow-xs'
                           : 'bg-butter/50 text-stone-charcoal hover:bg-butter'
                       }`}
                     >
-                      {grp.label}
+                      {sec.shortLabel} ({count})
                     </button>
                   );
                 })}
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                {filteredBanners.map((banner) => {
-                  const sameTypeCount = banners.filter((b) => b.type === banner.type).length;
-                  const canDelete =
-                    (banner.type === 'hero' && sameTypeCount > 1) ||
-                    (banner.type === 'spotlight' && sameTypeCount > 2) ||
-                    (banner.type === 'new_arrivals' &&
-                      !['banner-new-arrivals', 'banner-new-arrivals-2', 'banner-new-arrivals-3'].includes(banner.id));
+              {/* Grouped Website Section Boxes */}
+              <div className="space-y-6">
+                {BANNER_SECTIONS.filter((sec) => bannerFilter === 'all' || bannerFilter === sec.id).map((sec) => {
+                  const sectionBanners = banners
+                    .filter((b) => b.type === sec.id)
+                    .sort((a, b) => (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0));
+                  const liveCount = sectionBanners.filter((b) => b.is_active).length;
+
                   return (
-                    <div
-                      key={banner.id}
-                      className="bg-white rounded-3xl p-5 border border-warm-cream/80 shadow-soft space-y-3 flex flex-col justify-between"
+                    <section
+                      key={sec.id}
+                      className="rounded-3xl border border-warm-cream/90 p-5 sm:p-6 space-y-4 bg-white/75 shadow-soft"
                     >
-                      <div>
-                        <div className="flex items-center justify-between gap-2 mb-2.5 flex-wrap">
-                          <span className="text-[10px] font-bold uppercase tracking-wider bg-burgundy/10 text-burgundy px-2.5 py-0.5 rounded-full">
-                            {BANNER_TYPE_LABELS[banner.type] || banner.type}
-                          </span>
-                          <div className="flex items-center gap-1.5">
+                      {/* Section Header */}
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-warm-cream/80">
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-[10px] font-bold uppercase tracking-wider bg-burgundy text-white px-2.5 py-0.5 rounded-full">
+                              Section {sec.step}
+                            </span>
+                            <h2 className="font-serif text-lg sm:text-xl text-stone-charcoal">
+                              {sec.label}
+                            </h2>
                             <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-butter text-rustic">
-                              Order #{banner.sort_order ?? 1}
-                            </span>
-                            <span
-                              className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                                banner.is_active ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'
-                              }`}
-                            >
-                              {banner.is_active ? 'Live' : 'Hidden'}
+                              {liveCount} Live / {sectionBanners.length} Total
                             </span>
                           </div>
+                          <p className="text-xs text-rustic">{sec.description}</p>
                         </div>
 
-                        <div className="aspect-[16/8] rounded-2xl overflow-hidden bg-butter/40 border border-warm-cream/60 relative group">
-                          {banner.image?.match(/\.(mp4|webm)($|\?)/i) ? (
-                            <video
-                              src={banner.image}
-                              autoPlay
-                              muted
-                              loop
-                              playsInline
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            <img src={banner.image} alt={banner.title} className="w-full h-full object-cover" />
-                          )}
-                          <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
-                            <button
-                              onClick={() => {
-                                setModalError('');
-                                setEditingBanner(banner);
-                              }}
-                              className="px-4 py-2 rounded-full bg-white text-burgundy text-xs font-bold shadow-md"
-                            >
-                              Edit Image &amp; Text
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="mt-3">
-                          {banner.badge && (
-                            <span className="text-[10px] uppercase tracking-widest text-rustic block">
-                              {banner.badge}
-                            </span>
-                          )}
-                          <h4 className="font-serif text-lg text-stone-charcoal">{banner.title}</h4>
-                          {banner.subtitle && (
-                            <p className="text-xs text-rustic line-clamp-1">{banner.subtitle}</p>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2 pt-1">
-                        <button
-                          onClick={() => {
-                            setModalError('');
-                            setEditingBanner(banner);
-                          }}
-                          className="flex-1 py-2.5 rounded-xl border border-warm-cream bg-butter/40 hover:bg-butter text-xs font-bold text-stone-charcoal flex items-center justify-center gap-1.5 transition"
-                        >
-                          <Edit className="w-3.5 h-3.5 text-burgundy" />
-                          <span>Edit Details</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleToggleBannerActive(banner)}
-                          className="p-2.5 rounded-xl border border-warm-cream text-rustic hover:text-burgundy hover:bg-butter transition"
-                          title={banner.is_active ? 'Hide banner from storefront' : 'Show banner on storefront'}
-                        >
-                          {banner.is_active ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                        </button>
-                        {canDelete && (
+                        {sec.canAdd && (
                           <button
-                            onClick={() => handleDeleteBanner(banner.id)}
-                            className="p-2.5 rounded-xl border border-warm-cream text-rustic hover:text-red-700 hover:bg-red-50 transition"
-                            title="Delete banner"
+                            type="button"
+                            disabled={savingAction}
+                            onClick={() => handleAddBanner(sec.id)}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-burgundy hover:bg-burgundy-hover text-white text-xs font-semibold shadow-sm transition shrink-0 self-start sm:self-center disabled:opacity-60"
                           >
-                            <Trash2 className="w-4 h-4" />
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>{sec.addLabel}</span>
                           </button>
                         )}
                       </div>
-                    </div>
+
+                      {sectionBanners.length === 0 ? (
+                        <div className="rounded-2xl border border-dashed border-warm-cream bg-butter/20 p-6 text-center text-xs text-rustic">
+                          No slides in this section yet.
+                        </div>
+                      ) : (
+                        <div className={`grid grid-cols-1 ${sec.gridCols} gap-4`}>
+                          {sectionBanners.map((banner, idx) => {
+                            const canDelete =
+                              sec.canAdd &&
+                              sectionBanners.length > (sec.minKeep || 1) &&
+                              (banner.type !== 'new_arrivals' ||
+                                !['banner-new-arrivals', 'banner-new-arrivals-2', 'banner-new-arrivals-3'].includes(
+                                  banner.id
+                                ));
+
+                            const slotBadge =
+                              banner.type === 'new_arrivals'
+                                ? idx === 0
+                                  ? '#1 Left Tall Card'
+                                  : idx === 1
+                                    ? '#2 Top-Right Card'
+                                    : idx === 2
+                                      ? '#3 Bottom-Right Card'
+                                      : `Extra Card #${idx + 1}`
+                                : `Order #${banner.sort_order ?? idx + 1}`;
+
+                            const favTargetLabel = (() => {
+                              if (banner.type !== 'favorite_designs') return null;
+                              const rawTarget = String(banner.target_category || '');
+                              if (rawTarget.startsWith('product:')) {
+                                const prodId = rawTarget.slice(8);
+                                const prod = products.find((p) => p.id === prodId);
+                                return prod ? `Product: ${prod.name}` : `Product: ${prodId}`;
+                              }
+                              const cat = categories.find((c) => c.id === rawTarget);
+                              return `Category: ${cat?.name || rawTarget || 'Rings'}`;
+                            })();
+
+                            return (
+                              <div
+                                key={banner.id}
+                                className="bg-white rounded-2xl p-4 border border-warm-cream/80 shadow-xs space-y-3 flex flex-col justify-between"
+                              >
+                                <div>
+                                  <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
+                                    <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-butter text-burgundy">
+                                      {slotBadge}
+                                    </span>
+                                    <span
+                                      className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                                        banner.is_active
+                                          ? 'bg-green-100 text-green-700'
+                                          : 'bg-gray-100 text-gray-500'
+                                      }`}
+                                    >
+                                      {banner.is_active ? 'Live' : 'Hidden'}
+                                    </span>
+                                  </div>
+
+                                  <div
+                                    className={`${sec.aspectClass} rounded-xl overflow-hidden bg-butter/40 border border-warm-cream/60 relative group`}
+                                  >
+                                    {banner.image?.match(/\.(mp4|webm)($|\?)/i) ? (
+                                      <video
+                                        src={banner.image}
+                                        autoPlay
+                                        muted
+                                        loop
+                                        playsInline
+                                        className="w-full h-full object-cover"
+                                      />
+                                    ) : (
+                                      <img
+                                        src={banner.image}
+                                        alt={banner.title}
+                                        className="w-full h-full object-cover"
+                                      />
+                                    )}
+                                    <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setModalError('');
+                                          setEditingBanner(banner);
+                                        }}
+                                        className="px-4 py-2 rounded-full bg-white text-burgundy text-xs font-bold shadow-md"
+                                      >
+                                        Edit Image &amp; Text
+                                      </button>
+                                    </div>
+                                  </div>
+
+                                  <div className="mt-2.5 space-y-0.5">
+                                    {banner.badge && (
+                                      <span className="text-[10px] uppercase tracking-widest text-rustic block">
+                                        {banner.badge}
+                                      </span>
+                                    )}
+                                    <h4 className="font-serif text-base text-stone-charcoal line-clamp-1">
+                                      {banner.title}
+                                    </h4>
+                                    {banner.subtitle && (
+                                      <p className="text-xs text-rustic line-clamp-1">{banner.subtitle}</p>
+                                    )}
+                                    {favTargetLabel && (
+                                      <span className="inline-block mt-1 text-[10px] font-semibold text-burgundy bg-burgundy/8 px-2 py-0.5 rounded-full">
+                                        Links to → {favTargetLabel}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center gap-2 pt-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setModalError('');
+                                      setEditingBanner(banner);
+                                    }}
+                                    className="flex-1 py-2 rounded-xl border border-warm-cream bg-butter/40 hover:bg-butter text-xs font-bold text-stone-charcoal flex items-center justify-center gap-1.5 transition"
+                                  >
+                                    <Edit className="w-3.5 h-3.5 text-burgundy" />
+                                    <span>Edit</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleBannerActive(banner)}
+                                    className="p-2 rounded-xl border border-warm-cream text-rustic hover:text-burgundy hover:bg-butter transition"
+                                    title={banner.is_active ? 'Hide from storefront' : 'Show on storefront'}
+                                  >
+                                    {banner.is_active ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                  </button>
+                                  {canDelete && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeleteBanner(banner.id)}
+                                      className="p-2 rounded-xl border border-warm-cream text-rustic hover:text-red-700 hover:bg-red-50 transition"
+                                      title="Delete slide"
+                                    >
+                                      <Trash2 className="w-4 h-4" />
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </section>
                   );
                 })}
+              </div>
+
+              {/* Helpful link for Promise & Story cards */}
+              <div className="rounded-2xl bg-butter/50 border border-warm-cream p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="text-xs text-stone-charcoal">
+                  <strong>Looking for The SMOL Promise or The Story of SMOL?</strong> All text and optional photos for those story cards are editable in <strong>Headings &amp; Copy</strong>.
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('headings')}
+                  className="px-4 py-2 rounded-full bg-white border border-warm-cream hover:border-burgundy text-xs font-bold text-burgundy shrink-0 self-start sm:self-center transition"
+                >
+                  Open Headings &amp; Copy
+                </button>
               </div>
             </div>
           )}
@@ -1483,7 +1635,7 @@ export default function AdminView() {
                   { prefix: 'new_arrivals', label: 'Section 2: New Arrivals Cards', hasEyebrow: true, hasCta: true },
                   { prefix: 'latest_pieces', label: 'Section 3: Latest Pieces Grid', hasEyebrow: true, hasCta: true },
                   { prefix: 'bestsellers', label: 'Section 4: Bestsellers Grid', hasEyebrow: true, hasCta: true },
-                  { prefix: 'spotlights', label: 'Section 5: SMOL Designs Spotlights', hasEyebrow: true, hasCta: false },
+                  { prefix: 'spotlights', label: 'Section 5: Featured Spotlights', hasEyebrow: true, hasCta: false },
                   { prefix: 'reviews', label: 'Section 6: Customer Reviews', hasEyebrow: true, hasCta: false },
                 ].map((sec) => (
                   <div key={sec.prefix} className="p-4 rounded-2xl bg-butter/25 border border-warm-cream/70 space-y-2.5">
@@ -2996,12 +3148,14 @@ export default function AdminView() {
 
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="font-bold text-stone-charcoal block mb-1">Eyebrow / Badge</label>
+                  <label className="font-bold text-stone-charcoal block mb-1">
+                    {editingBanner.type === 'favorite_designs' ? 'Corner Tag' : 'Eyebrow / Badge'}
+                  </label>
                   <input
                     type="text"
                     value={editingBanner.badge || ''}
                     onChange={(e) => setEditingBanner({ ...editingBanner, badge: e.target.value })}
-                    placeholder="e.g. The Inner Circle"
+                    placeholder={editingBanner.type === 'favorite_designs' ? 'e.g. SMOL' : 'e.g. The Inner Circle'}
                     className={inputClass}
                   />
                 </div>
@@ -3033,7 +3187,9 @@ export default function AdminView() {
               </div>
 
               <div>
-                <label className="font-bold text-stone-charcoal block mb-1">Banner Title</label>
+                <label className="font-bold text-stone-charcoal block mb-1">
+                  {editingBanner.type === 'favorite_designs' ? 'Card Title (Bottom Pill)' : 'Banner Title'}
+                </label>
                 <input
                   type="text"
                   value={editingBanner.title}
@@ -3043,7 +3199,9 @@ export default function AdminView() {
               </div>
 
               <div>
-                <label className="font-bold text-stone-charcoal block mb-1">Subtitle / Description</label>
+                <label className="font-bold text-stone-charcoal block mb-1">
+                  {editingBanner.type === 'favorite_designs' ? 'Top Caption' : 'Subtitle / Description'}
+                </label>
                 <input
                   type="text"
                   value={editingBanner.subtitle || ''}
@@ -3052,31 +3210,59 @@ export default function AdminView() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
+              {editingBanner.type === 'favorite_designs' ? (
                 <div>
-                  <label className="font-bold text-stone-charcoal block mb-1">Button Text (CTA)</label>
-                  <input
-                    type="text"
-                    value={editingBanner.cta || ''}
-                    onChange={(e) => setEditingBanner({ ...editingBanner, cta: e.target.value })}
-                    className={inputClass}
-                  />
-                </div>
-                <div>
-                  <label className="font-bold text-stone-charcoal block mb-1">Target Category</label>
+                  <label className="font-bold text-stone-charcoal block mb-1">
+                    Link Destination (Product or Category)
+                  </label>
                   <select
-                    value={editingBanner.target_category || 'rings'}
+                    value={editingBanner.target_category || (products[0]?.id ? `product:${products[0].id}` : 'rings')}
                     onChange={(e) => setEditingBanner({ ...editingBanner, target_category: e.target.value })}
                     className={inputClass}
                   >
-                    {categories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
+                    <optgroup label="Specific Product">
+                      {products.map((p) => (
+                        <option key={p.id} value={`product:${p.id}`}>
+                          {p.name} ({p.category})
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Category Page">
+                      {categories.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          Category: {c.name}
+                        </option>
+                      ))}
+                    </optgroup>
                   </select>
                 </div>
-              </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="font-bold text-stone-charcoal block mb-1">Button Text (CTA)</label>
+                    <input
+                      type="text"
+                      value={editingBanner.cta || ''}
+                      onChange={(e) => setEditingBanner({ ...editingBanner, cta: e.target.value })}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className="font-bold text-stone-charcoal block mb-1">Target Category</label>
+                    <select
+                      value={editingBanner.target_category || 'rings'}
+                      onChange={(e) => setEditingBanner({ ...editingBanner, target_category: e.target.value })}
+                      className={inputClass}
+                    >
+                      {categories.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              )}
 
               <div>
                 <label className="font-bold text-stone-charcoal block mb-1">
@@ -3105,7 +3291,13 @@ export default function AdminView() {
                   </label>
                 </div>
                 {editingBanner.image && (
-                  <div className="mt-2 aspect-[16/7] rounded-xl overflow-hidden border border-warm-cream bg-butter/30">
+                  <div
+                    className={`mt-2 rounded-xl overflow-hidden border border-warm-cream bg-butter/30 ${
+                      editingBanner.type === 'favorite_designs'
+                        ? 'aspect-[4/5] max-w-[200px] mx-auto'
+                        : 'aspect-[16/7]'
+                    }`}
+                  >
                     {editingBanner.image?.match(/\.(mp4|webm)($|\?)/i) ? (
                       <video
                         src={editingBanner.image}
