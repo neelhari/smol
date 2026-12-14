@@ -388,6 +388,147 @@ app.put('/api/admin/password', requireAdmin, async (req, res) => {
   }
 });
 
+app.post('/api/admin/forgot-password', async (req, res) => {
+  try {
+    if (!forgotPasswordLimiter(getRequestClientKey(req))) {
+      return res.status(429).json({
+        error: 'Too many password reset requests. Please wait 15 minutes before trying again.',
+      });
+    }
+
+    const cleanEmail = normalizeEmail(req.body?.email);
+    if (!cleanEmail || !isValidEmail(cleanEmail)) {
+      return res.status(400).json({ error: 'Please enter a valid admin email address' });
+    }
+
+    const genericSuccess = {
+      success: true,
+      email: cleanEmail,
+      message:
+        'If an admin account exists with this email address, a 6-digit reset code has been sent.',
+    };
+
+    const admin = await get('SELECT id, name, email FROM admins WHERE LOWER(email) = ?', [cleanEmail]);
+    if (!admin) {
+      return res.json(genericSuccess);
+    }
+
+    const adminResetKey = `admin:${admin.id}`;
+    await run('UPDATE password_resets SET used = 1 WHERE user_id = ? AND used = 0', [adminResetKey]);
+
+    const code = String(crypto.randomInt(100000, 1000000));
+    const codeHash = hashResetCode(code);
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+    const createdAt = new Date().toISOString().slice(0, 19).replace('T', ' ');
+    const resetId = `arst-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+
+    await run(
+      `INSERT INTO password_resets (id, user_id, email, code_hash, expires_at, used, attempts, created_at)
+       VALUES (?, ?, ?, ?, ?, 0, 0, ?)`,
+      [resetId, adminResetKey, normalizeEmail(admin.email), codeHash, expiresAt, createdAt]
+    );
+
+    if (isSmtpConfigured()) {
+      await sendPasswordResetEmail({ to: admin.email, code, name: admin.name || 'SMOL Admin' });
+      return res.json({ ...genericSuccess, delivery: 'email' });
+    }
+
+    if (useMySQL || process.env.NODE_ENV === 'production') {
+      await run('UPDATE password_resets SET used = 1 WHERE id = ?', [resetId]);
+      return res.status(503).json({
+        error:
+          'Password reset email service (SMTP) is not configured on the server yet. Please configure SMTP_HOST, SMTP_USER, and SMTP_PASS.',
+      });
+    }
+
+    console.log(`[SMOL DEV ADMIN RESET CODE] email=${normalizeEmail(admin.email)} code=${code}`);
+    return res.json({
+      success: true,
+      delivery: 'dev-console',
+      email: normalizeEmail(admin.email),
+      message:
+        'If an admin account exists with this email address, a 6-digit reset code was logged to the local server console.',
+    });
+  } catch (error) {
+    return sendServerError(res, 'Admin forgot password error', error);
+  }
+});
+
+app.post('/api/admin/reset-password', async (req, res) => {
+  try {
+    if (!resetPasswordLimiter(getRequestClientKey(req))) {
+      return res.status(429).json({
+        error: 'Too many reset attempts. Please wait 15 minutes before trying again.',
+      });
+    }
+
+    const { email, code, newPassword } = req.body || {};
+    const cleanEmail = normalizeEmail(email);
+    const cleanCode = String(code || '').trim();
+
+    if (!cleanEmail || !isValidEmail(cleanEmail)) {
+      return res.status(400).json({ error: 'Please enter the admin email address' });
+    }
+    if (!/^\d{6}$/.test(cleanCode)) {
+      return res.status(400).json({ error: 'Please enter the 6-digit reset code sent to your email' });
+    }
+    if (typeof newPassword !== 'string' || newPassword.length < 8) {
+      return res.status(400).json({ error: 'New admin password must be at least 8 characters long' });
+    }
+
+    const admin = await get('SELECT * FROM admins WHERE LOWER(email) = ?', [cleanEmail]);
+    if (!admin) {
+      return res.status(400).json({ error: 'Invalid or expired reset code' });
+    }
+
+    const adminResetKey = `admin:${admin.id}`;
+    const resetRow = await get(
+      `SELECT * FROM password_resets
+       WHERE user_id = ? AND LOWER(email) = ? AND used = 0
+       ORDER BY created_at DESC
+       LIMIT 1`,
+      [adminResetKey, cleanEmail]
+    );
+
+    if (!resetRow || new Date(resetRow.expires_at).getTime() <= Date.now()) {
+      return res.status(400).json({ error: 'Invalid or expired reset code' });
+    }
+
+    const currentAttempts = Number(resetRow.attempts || 0);
+    if (currentAttempts >= 5) {
+      await run('UPDATE password_resets SET used = 1 WHERE id = ?', [resetRow.id]);
+      return res.status(400).json({
+        error: 'Too many failed verification attempts. Please request a new reset code.',
+      });
+    }
+
+    if (!verifyResetCode(cleanCode, resetRow.code_hash)) {
+      const nextAttempts = currentAttempts + 1;
+      await run(
+        'UPDATE password_resets SET attempts = ?, used = CASE WHEN ? >= 5 THEN 1 ELSE used END WHERE id = ?',
+        [nextAttempts, nextAttempts, resetRow.id]
+      );
+      return res.status(400).json({ error: 'Invalid or expired reset code' });
+    }
+
+    const nextHash = hashPassword(newPassword);
+    const nowSql = new Date().toISOString().slice(0, 19).replace('T', ' ');
+    await run('UPDATE admins SET password_hash = ?, updated_at = ? WHERE id = ?', [
+      nextHash,
+      nowSql,
+      admin.id,
+    ]);
+    await run('UPDATE password_resets SET used = 1 WHERE id = ?', [resetRow.id]);
+
+    res.json({
+      success: true,
+      message: 'Admin password updated successfully. Please sign in.',
+    });
+  } catch (error) {
+    return sendServerError(res, 'Admin reset password error', error);
+  }
+});
+
 // ==========================================
 // 1. IMAGE / VIDEO UPLOAD ENDPOINT (Magic-Byte Verified + RAM + Sharp Optimization -> DB)
 // ==========================================

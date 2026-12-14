@@ -22,6 +22,7 @@ export default function CartView() {
     removeCoupon,
     coupons,
     setCurrentView,
+    requireAuthForCheckout,
     setSelectedProduct,
   } = useShop();
 
@@ -266,7 +267,7 @@ export default function CartView() {
 
           {/* Desktop Checkout CTA */}
           <button
-            onClick={() => setCurrentView('checkout')}
+            onClick={requireAuthForCheckout}
             className="w-full py-3.5 px-6 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-semibold text-sm shadow-md transition flex items-center justify-center gap-2 group"
           >
             <span>Proceed to Checkout</span>
@@ -285,7 +286,7 @@ export default function CartView() {
       <div className="md:hidden fixed bottom-14 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-warm-cream p-3 px-4 shadow-floating">
         <div className="max-w-md mx-auto">
           <button
-            onClick={() => setCurrentView('checkout')}
+            onClick={requireAuthForCheckout}
             className="w-full py-3 px-6 rounded-full bg-burgundy hover:bg-burgundy-hover text-white text-xs font-bold shadow-md transition flex items-center justify-center gap-2"
           >
             <span>Proceed to Checkout</span>

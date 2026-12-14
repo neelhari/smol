@@ -29,8 +29,15 @@ export default function CategoryView() {
   const [priceFilter, setPriceFilter] = useState('all'); // all | under-1500 | 1500-2500 | above-2500
   const [highlightFilter, setHighlightFilter] = useState('all'); // all | bestseller | new
 
-  const currentCategoryData = categories.find((c) => c.id === activeCategory) || categories[0];
+  const currentCategoryData =
+    categories.find((c) => c.id === activeCategory) ||
+    (activeCategory === 'collections'
+      ? { id: 'collections', name: 'All Jewellery', description: 'Explore every SMOL piece.' }
+      : categories[0]);
   const categoryBanner = banners.find((b) => b.type === 'category_banner' && b.is_active);
+  const filterCategories = categories.some((c) => c.id === 'collections')
+    ? categories
+    : [...categories, { id: 'collections', name: 'All Jewellery' }];
 
   const activeFilterCount =
     (priceFilter !== 'all' ? 1 : 0) +
@@ -44,15 +51,16 @@ export default function CategoryView() {
         ? [...products]
         : products.filter((p) => p.category === activeCategory);
 
-    // Search filter (searches across all products if typing)
-    if (localSearch.trim()) {
-      const q = localSearch.toLowerCase();
-      result = products.filter(
-        (p) =>
-          p.name.toLowerCase().includes(q) ||
-          p.category.toLowerCase().includes(q) ||
-          (p.description && p.description.toLowerCase().includes(q))
-      );
+    // Multi-word search across all products when typing
+    const tokens = localSearch.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (tokens.length > 0) {
+      result = products.filter((p) => {
+        const haystack = [p.name, p.subtitle, p.category, p.purity, p.description]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        return tokens.every((t) => haystack.includes(t));
+      });
     }
 
     // Price filter
@@ -183,6 +191,71 @@ export default function CategoryView() {
         </div>
       </div>
 
+      {/* Live Result Count & Active Filter Chips */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs">
+        <span className="text-rustic">
+          Showing <strong className="text-stone-charcoal">{filteredProducts.length}</strong>{' '}
+          {filteredProducts.length === 1 ? 'piece' : 'pieces'}
+          {localSearch.trim() ? ` matching "${localSearch.trim()}"` : ''}
+        </span>
+        {(localSearch.trim() || activeFilterCount > 0) && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {localSearch.trim() && (
+              <button
+                type="button"
+                onClick={() => setLocalSearch('')}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-butter border border-warm-cream text-[11px] font-medium text-stone-charcoal hover:border-burgundy"
+              >
+                <span>"{localSearch.trim()}"</span>
+                <X className="w-3 h-3 text-burgundy" />
+              </button>
+            )}
+            {priceFilter !== 'all' && (
+              <button
+                type="button"
+                onClick={() => setPriceFilter('all')}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-butter border border-warm-cream text-[11px] font-medium text-stone-charcoal hover:border-burgundy"
+              >
+                <span>
+                  {priceFilter === 'under-1500'
+                    ? 'Under ₹1,500'
+                    : priceFilter === '1500-2500'
+                      ? '₹1,500 – ₹2,500'
+                      : 'Above ₹2,500'}
+                </span>
+                <X className="w-3 h-3 text-burgundy" />
+              </button>
+            )}
+            {highlightFilter !== 'all' && (
+              <button
+                type="button"
+                onClick={() => setHighlightFilter('all')}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-butter border border-warm-cream text-[11px] font-medium text-stone-charcoal hover:border-burgundy"
+              >
+                <span>{highlightFilter === 'bestseller' ? 'Bestsellers' : 'New Arrivals'}</span>
+                <X className="w-3 h-3 text-burgundy" />
+              </button>
+            )}
+            {sortBy !== 'popular' && (
+              <button
+                type="button"
+                onClick={() => setSortBy('popular')}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-butter border border-warm-cream text-[11px] font-medium text-stone-charcoal hover:border-burgundy"
+              >
+                <span>
+                  {sortBy === 'price-asc'
+                    ? 'Price: Low-High'
+                    : sortBy === 'price-desc'
+                      ? 'Price: High-Low'
+                      : 'Top Rated'}
+                </span>
+                <X className="w-3 h-3 text-burgundy" />
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
       {/* Product List / Grid */}
       {filteredProducts.length === 0 ? (
         <div className="bg-white rounded-3xl p-10 text-center border border-warm-cream/80 space-y-2">
@@ -216,7 +289,12 @@ export default function CategoryView() {
 
       {/* MYNTRA-STYLE SPLIT-PANE FILTER DRAWER */}
       {isFilterModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsFilterModalOpen(false);
+          }}
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200"
+        >
           <div className="w-full max-w-lg bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-warm-cream overflow-hidden flex flex-col max-h-[82vh]">
             {/* Header */}
             <div className="px-5 py-3.5 bg-butter/50 border-b border-warm-cream flex items-center justify-between">
@@ -260,7 +338,7 @@ export default function CategoryView() {
               {/* Right Filter Options */}
               <div className="w-2/3 p-4 overflow-y-auto space-y-2">
                 {activeFilterTab === 'category' &&
-                  categories.map((c) => {
+                  filterCategories.map((c) => {
                     const selected = activeCategory === c.id;
                     return (
                       <button

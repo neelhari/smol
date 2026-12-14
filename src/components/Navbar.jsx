@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Menu, Search, ShoppingBag, Heart, User, X } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 import SmolLogo from './SmolLogo';
@@ -24,15 +24,38 @@ export default function Navbar() {
     storeSettings,
   } = useShop();
 
-  // Search filtered products
-  const searchResults = searchQuery.trim()
-    ? products.filter(
-        (p) =>
-          p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          p.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          p.description.toLowerCase().includes(searchQuery.toLowerCase())
-      )
-    : [];
+  // Escape key closes search modal
+  useEffect(() => {
+    if (!isSearchOpen) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setIsSearchOpen(false);
+        setSearchQuery('');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isSearchOpen, setIsSearchOpen, setSearchQuery]);
+
+  // Multi-word search across live catalogue fields
+  const searchTokens = searchQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const searchResults =
+    searchTokens.length > 0
+      ? products.filter((p) => {
+          const haystack = [p.name, p.subtitle, p.category, p.purity, p.description]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase();
+          return searchTokens.every((t) => haystack.includes(t));
+        })
+      : [];
+
+  const popularTags = Array.from(
+    new Set([
+      ...categories.filter((c) => c.id !== 'collections').map((c) => c.name),
+      ...products.slice(0, 6).map((p) => p.name),
+    ].filter(Boolean))
+  ).slice(0, 6);
 
   return (
     <>
@@ -256,7 +279,15 @@ export default function Navbar() {
 
       {/* Global Search Modal */}
       {isSearchOpen && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center pt-4 sm:pt-16 px-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-200">
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setIsSearchOpen(false);
+              setSearchQuery('');
+            }
+          }}
+          className="fixed inset-0 z-50 flex items-start justify-center pt-4 sm:pt-16 px-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-200"
+        >
           <div className="w-full max-w-2xl bg-porcelain rounded-3xl shadow-2xl border border-warm-cream overflow-hidden">
             <div className="p-4 border-b border-warm-cream/80 flex items-center gap-3 bg-white">
               <Search className="w-5 h-5 text-rustic shrink-0" />
@@ -295,17 +326,15 @@ export default function Navbar() {
                     Popular Searches
                   </p>
                   <div className="flex flex-wrap gap-2">
-                    {['Solitaire Ring', 'Floral Earrings', 'Gold Necklace', 'Infinity Ring', 'Daily Wear'].map(
-                      (tag) => (
-                        <button
-                          key={tag}
-                          onClick={() => setSearchQuery(tag)}
-                          className="px-3 py-1.5 rounded-full bg-butter border border-warm-cream text-xs text-stone-charcoal hover:bg-warm-cream transition"
-                        >
-                          {tag}
-                        </button>
-                      )
-                    )}
+                    {popularTags.map((tag) => (
+                      <button
+                        key={tag}
+                        onClick={() => setSearchQuery(tag)}
+                        className="px-3 py-1.5 rounded-full bg-butter border border-warm-cream text-xs text-stone-charcoal hover:bg-warm-cream transition"
+                      >
+                        {tag}
+                      </button>
+                    ))}
                   </div>
                 </div>
               ) : searchResults.length > 0 ? (

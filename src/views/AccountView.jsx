@@ -29,6 +29,8 @@ export default function AccountView() {
     coupons,
     storeSettings,
     setCurrentView,
+    postAuthView,
+    setPostAuthView,
     wishlist,
     showToast,
     registerUser,
@@ -63,6 +65,8 @@ export default function AccountView() {
   const [forgotCode, setForgotCode] = useState('');
   const [forgotNewPassword, setForgotNewPassword] = useState('');
   const [forgotConfirmPassword, setForgotConfirmPassword] = useState('');
+  const [showForgotNewPass, setShowForgotNewPass] = useState(false);
+  const [showForgotConfirmPass, setShowForgotConfirmPass] = useState(false);
   const [forgotInfo, setForgotInfo] = useState('');
 
   // Signed-in UI state
@@ -105,6 +109,11 @@ export default function AccountView() {
       setAuthError(res.error || 'Invalid email or password');
     } else {
       setSignInPassword('');
+      if (postAuthView) {
+        const nextView = postAuthView;
+        setPostAuthView(null);
+        setCurrentView(nextView);
+      }
     }
   };
 
@@ -132,6 +141,11 @@ export default function AccountView() {
       setAuthError(res.error || 'Could not create account');
     } else {
       setRegPassword('');
+      if (postAuthView) {
+        const nextView = postAuthView;
+        setPostAuthView(null);
+        setCurrentView(nextView);
+      }
     }
   };
 
@@ -254,6 +268,12 @@ export default function AccountView() {
             </p>
           </div>
         </div>
+
+        {postAuthView === 'checkout' && (
+          <div className="p-3.5 rounded-2xl bg-butter border border-warm-cream text-xs text-stone-charcoal text-center font-medium">
+            Sign in or create an account to complete your order — you&apos;ll be taken straight to checkout.
+          </div>
+        )}
 
         {/* Mode Switch Tabs */}
         {authMode !== 'forgot' && (
@@ -574,7 +594,7 @@ export default function AccountView() {
                     <div className="relative">
                       <Lock className="w-4 h-4 text-rustic/70 absolute left-3.5 top-1/2 -translate-y-1/2" />
                       <input
-                        type="password"
+                        type={showForgotNewPass ? 'text' : 'password'}
                         required
                         minLength={6}
                         value={forgotNewPassword}
@@ -582,6 +602,14 @@ export default function AccountView() {
                         placeholder="At least 6 characters"
                         className={inputClass}
                       />
+                      <button
+                        type="button"
+                        onClick={() => setShowForgotNewPass((v) => !v)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-rustic hover:text-burgundy"
+                        aria-label={showForgotNewPass ? 'Hide password' : 'Show password'}
+                      >
+                        {showForgotNewPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
                     </div>
                   </div>
 
@@ -592,7 +620,7 @@ export default function AccountView() {
                     <div className="relative">
                       <Lock className="w-4 h-4 text-rustic/70 absolute left-3.5 top-1/2 -translate-y-1/2" />
                       <input
-                        type="password"
+                        type={showForgotConfirmPass ? 'text' : 'password'}
                         required
                         minLength={6}
                         value={forgotConfirmPassword}
@@ -600,6 +628,14 @@ export default function AccountView() {
                         placeholder="Re-enter new password"
                         className={inputClass}
                       />
+                      <button
+                        type="button"
+                        onClick={() => setShowForgotConfirmPass((v) => !v)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-rustic hover:text-burgundy"
+                        aria-label={showForgotConfirmPass ? 'Hide password' : 'Show password'}
+                      >
+                        {showForgotConfirmPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
                     </div>
                   </div>
 

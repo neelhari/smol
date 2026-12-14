@@ -21,7 +21,15 @@ const COLLECTIONS = [
 ];
 
 export default function AboutView() {
-  const { setCurrentView, setActiveCategory } = useShop();
+  const { setCurrentView, setActiveCategory, storeSettings } = useShop();
+
+  const supportPhone = storeSettings?.support_phone || '+91 96035 63863';
+  const rawPhoneDigits = String(supportPhone).replace(/\D/g, '');
+  const supportWaDigits = rawPhoneDigits.length === 10 ? `91${rawPhoneDigits}` : rawPhoneDigits || '919603563863';
+  const supportEmail = storeSettings?.support_email || 'bhargavishetty2406@gmail.com';
+  const storeAddress =
+    storeSettings?.store_address ||
+    'Shathavahana Nagar, Road No. 4, Plot No. 76, H.No. 3-2-103, LB Nagar, Hyderabad, Telangana – 500074';
 
   return (
     <div className="min-h-screen bg-white text-[#1D1B1A] pb-20">
@@ -246,11 +254,11 @@ export default function AboutView() {
                   Phone / WhatsApp — Bhargavi Bejagam
                 </span>
                 <div className="flex flex-wrap items-center gap-3 mt-0.5">
-                  <a href="tel:+919603563863" className="font-semibold text-white hover:underline">
-                    +91 96035 63863
+                  <a href={`tel:+${supportWaDigits}`} className="font-semibold text-white hover:underline">
+                    {supportPhone}
                   </a>
                   <a
-                    href="https://wa.me/919603563863"
+                    href={`https://wa.me/${supportWaDigits}`}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white text-[#78182E] text-[11px] font-semibold hover:bg-[#F5F4F2] transition"
@@ -269,10 +277,10 @@ export default function AboutView() {
                   Email
                 </span>
                 <a
-                  href="mailto:bhargavishetty2406@gmail.com"
+                  href={`mailto:${supportEmail}`}
                   className="font-medium text-white hover:underline break-all"
                 >
-                  bhargavishetty2406@gmail.com
+                  {supportEmail}
                 </a>
               </div>
             </div>
@@ -284,8 +292,7 @@ export default function AboutView() {
                   Address
                 </span>
                 <p className="text-white/90 leading-relaxed">
-                  Shathavahana Nagar, Road No. 4, Plot No. 76, H.No. 3-2-103, LB Nagar, Hyderabad,
-                  Telangana – 500074
+                  {storeAddress}
                 </p>
               </div>
             </div>

@@ -29,6 +29,7 @@ import {
   Star,
   Sparkles,
   ArrowUpCircle,
+  ArrowLeft,
   Eye,
   EyeOff,
   Film,
@@ -146,8 +147,20 @@ export default function AdminView() {
   const [adminUser, setAdminUser] = useState(null);
   const [authChecking, setAuthChecking] = useState(true);
   const [loginForm, setLoginForm] = useState({ email: '', password: '' });
+  const [showAdminLoginPass, setShowAdminLoginPass] = useState(false);
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginError, setLoginError] = useState('');
+  const [adminAuthMode, setAdminAuthMode] = useState('login'); // 'login' | 'forgot'
+  const [adminForgotStep, setAdminForgotStep] = useState(1);
+  const [adminForgotEmail, setAdminForgotEmail] = useState('');
+  const [adminForgotCode, setAdminForgotCode] = useState('');
+  const [adminForgotNewPass, setAdminForgotNewPass] = useState('');
+  const [adminForgotConfirmPass, setAdminForgotConfirmPass] = useState('');
+  const [showAdminForgotNewPass, setShowAdminForgotNewPass] = useState(false);
+  const [showAdminForgotConfirmPass, setShowAdminForgotConfirmPass] = useState(false);
+  const [adminForgotLoading, setAdminForgotLoading] = useState(false);
+  const [adminForgotInfo, setAdminForgotInfo] = useState('');
+  const [adminForgotSuccess, setAdminForgotSuccess] = useState('');
 
   const [activeTab, setActiveTab] = useState('dashboard');
   const [bannerFilter, setBannerFilter] = useState('all');
@@ -170,6 +183,7 @@ export default function AdminView() {
     newPassword: '',
     confirmPassword: '',
   });
+  const [showRulePass, setShowRulePass] = useState({ current: false, next: false, confirm: false });
   const [changingPassword, setChangingPassword] = useState(false);
 
   // Modals & Edit states
@@ -264,12 +278,13 @@ export default function AdminView() {
       });
 
       if (res.status === 401 && !url.includes('/api/admin/login')) {
-        clearAdminSession('Your admin session expired. Please sign in again.');
+        showToast('Your sign-in expired. Please sign in again.');
+        clearAdminSession('Your sign-in expired. Please sign in again.');
       }
 
       return res;
     },
-    [clearAdminSession]
+    [clearAdminSession, showToast]
   );
 
   const safeFetch = useCallback(
@@ -351,18 +366,18 @@ export default function AdminView() {
 
         const failedAdminCall = [statsRes, ordsRes, revsRes, custRes].find((r) => !r.ok && r.status !== 401);
         if (failedAdminCall) {
-          setDbError(`Partial sync warning: ${failedAdminCall.error}`);
+          setDbError(`Some store details could not load: ${failedAdminCall.error}`);
         }
       } else {
         setDbMode('offline');
-        setDbError(healthRes.data?.error || healthRes.error || 'Could not reach live database.');
+        setDbError(healthRes.data?.error || healthRes.error || 'Could not reach the store server.');
       }
 
       fetchShiprocketPickups();
     } catch (err) {
       console.error('Failed to load admin data:', err);
       setDbMode('offline');
-      setDbError(err.message || 'Failed to sync with backend server');
+      setDbError(err.message || 'Could not connect to the store server.');
     }
   }, [safeFetch, fetchShiprocketPickups]);
 
@@ -403,6 +418,7 @@ export default function AdminView() {
   const handleAdminLogin = async (e) => {
     e.preventDefault();
     setLoginError('');
+    setAdminForgotSuccess('');
     setLoginLoading(true);
     try {
       const res = await fetch('/api/admin/login', {
@@ -418,12 +434,110 @@ export default function AdminView() {
       }
       setAdminUser(data.admin);
       setLoginForm({ email: '', password: '' });
+      setShowAdminLoginPass(false);
       showToast('Signed in to SMOL Admin');
       await fetchAllData();
     } catch {
-      setLoginError('Unable to reach authentication server');
+      setLoginError('Unable to reach sign-in server');
     } finally {
       setLoginLoading(false);
+    }
+  };
+
+  const switchAdminAuthMode = (nextMode) => {
+    setLoginError('');
+    setAdminForgotSuccess('');
+    setAdminForgotInfo('');
+    if (nextMode === 'forgot') {
+      setAdminForgotStep(1);
+      setAdminForgotCode('');
+      setAdminForgotNewPass('');
+      setAdminForgotConfirmPass('');
+      setShowAdminForgotNewPass(false);
+      setShowAdminForgotConfirmPass(false);
+      if (loginForm.email && !adminForgotEmail) {
+        setAdminForgotEmail(loginForm.email);
+      }
+    }
+    setAdminAuthMode(nextMode);
+  };
+
+  const handleAdminForgotStep1 = async (e) => {
+    e.preventDefault();
+    setLoginError('');
+    setAdminForgotSuccess('');
+    setAdminForgotInfo('');
+    if (!adminForgotEmail.trim()) {
+      setLoginError('Please enter your admin email address.');
+      return;
+    }
+    setAdminForgotLoading(true);
+    try {
+      const res = await fetch('/api/admin/forgot-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: adminForgotEmail.trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setLoginError(data.error || 'Could not start password reset.');
+        return;
+      }
+      setAdminForgotEmail(data.email || adminForgotEmail.trim().toLowerCase());
+      setAdminForgotInfo(
+        data.message || 'If an admin account matches this email, a 6-digit reset code has been sent.'
+      );
+      setAdminForgotStep(2);
+    } catch {
+      setLoginError('Unable to reach server. Please try again.');
+    } finally {
+      setAdminForgotLoading(false);
+    }
+  };
+
+  const handleAdminForgotStep2 = async (e) => {
+    e.preventDefault();
+    setLoginError('');
+    if (!/^\d{6}$/.test(adminForgotCode.trim())) {
+      setLoginError('Please enter the 6-digit reset code.');
+      return;
+    }
+    if (adminForgotNewPass.length < 8) {
+      setLoginError('New admin password must be at least 8 characters long.');
+      return;
+    }
+    if (adminForgotNewPass !== adminForgotConfirmPass) {
+      setLoginError('Passwords do not match.');
+      return;
+    }
+    setAdminForgotLoading(true);
+    try {
+      const res = await fetch('/api/admin/reset-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: adminForgotEmail.trim(),
+          code: adminForgotCode.trim(),
+          newPassword: adminForgotNewPass,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setLoginError(data.error || 'Invalid or expired reset code');
+        return;
+      }
+      setLoginForm({ email: adminForgotEmail.trim(), password: '' });
+      setAdminAuthMode('login');
+      setAdminForgotStep(1);
+      setAdminForgotCode('');
+      setAdminForgotNewPass('');
+      setAdminForgotConfirmPass('');
+      setAdminForgotSuccess('Password updated! Please sign in with your new password.');
+      showToast('Admin password updated!');
+    } catch {
+      setLoginError('Unable to reach server. Please try again.');
+    } finally {
+      setAdminForgotLoading(false);
     }
   };
 
@@ -484,7 +598,9 @@ export default function AdminView() {
 
   // File Upload Helper (Images & Videos)
   const handleFileUpload = async (e, onUrlReady) => {
-    const file = e.target.files?.[0];
+    e.stopPropagation();
+    const inputEl = e.currentTarget;
+    const file = inputEl?.files?.[0];
     if (!file) return;
 
     setUploadingImage(true);
@@ -492,20 +608,22 @@ export default function AdminView() {
     try {
       const url = await uploadFileToServer(file);
       onUrlReady(url);
-      showToast('Media uploaded! Click Save to publish changes.');
+      showToast('Uploaded! Click Save to apply.');
     } catch (err) {
       const msg = err.message || 'Error uploading file';
       setModalError(msg);
       showToast(msg);
     } finally {
       setUploadingImage(false);
-      e.target.value = '';
+      if (inputEl) inputEl.value = '';
     }
   };
 
   // Multi-image uploader helper for Products
   const handleProductImagesUpload = async (e, onAppendUrls) => {
-    const files = Array.from(e.target.files || []);
+    e.stopPropagation();
+    const inputEl = e.currentTarget;
+    const files = Array.from(inputEl?.files || []);
     if (files.length === 0) return;
 
     setUploadingImage(true);
@@ -524,7 +642,7 @@ export default function AdminView() {
       showToast(msg);
     } finally {
       setUploadingImage(false);
-      e.target.value = '';
+      if (inputEl) inputEl.value = '';
     }
   };
 
@@ -542,7 +660,7 @@ export default function AdminView() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Save failed');
-      showToast('Banner saved & synced to live storefront!');
+      showToast('Banner saved!');
       setEditingBanner(null);
       await fetchAllData();
       await refreshData();
@@ -662,7 +780,7 @@ export default function AdminView() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Save failed');
-      showToast('Category updated in database!');
+      showToast('Category saved!');
       setEditingCategory(null);
       await fetchAllData();
       await refreshData();
@@ -748,7 +866,7 @@ export default function AdminView() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Save failed');
-      showToast('Product updated in database!');
+      showToast('Product saved!');
       setEditingProduct(null);
       await fetchAllData();
       await refreshData();
@@ -960,7 +1078,7 @@ export default function AdminView() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Create failed');
-      showToast('New product added to database!');
+      showToast('Product added!');
       setIsNewProductModalOpen(false);
       setNewProductForm({
         name: '',
@@ -1065,7 +1183,7 @@ export default function AdminView() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Save failed');
-      showToast('Changes saved & synced to live website!');
+      showToast('Changes saved!');
       await fetchAllData();
       await refreshData();
     } catch (err) {
@@ -1094,7 +1212,7 @@ export default function AdminView() {
       <div className="min-h-screen bg-[#FAF9F7] flex items-center justify-center p-6">
         <div className="bg-white border border-warm-cream rounded-3xl p-8 text-center shadow-soft space-y-3 max-w-sm w-full">
           <SmolLogo size="md" className="mx-auto" />
-          <p className="text-xs text-rustic">Verifying admin session...</p>
+          <p className="text-xs text-rustic">Checking sign-in...</p>
         </div>
       </div>
     );
@@ -1112,9 +1230,13 @@ export default function AdminView() {
               <Lock className="w-3 h-3" />
               Secure Admin Access
             </span>
-            <h1 className="font-serif text-2xl text-stone-charcoal pt-1">Store Owner Sign In</h1>
+            <h1 className="font-serif text-2xl text-stone-charcoal pt-1">
+              {adminAuthMode === 'login' ? 'Store Owner Sign In' : 'Reset Admin Password'}
+            </h1>
             <p className="text-xs text-rustic">
-              Sign in to manage banners, products, orders, reviews, and live Hostinger settings.
+              {adminAuthMode === 'login'
+                ? 'Sign in to manage banners, products, orders, and reviews.'
+                : 'Enter your admin email address to receive a 6-digit verification code.'}
             </p>
           </div>
 
@@ -1125,39 +1247,194 @@ export default function AdminView() {
             </div>
           )}
 
-          <form onSubmit={handleAdminLogin} className="space-y-4 text-xs">
-            <div>
-              <label className="font-bold text-stone-charcoal block mb-1">Admin Email</label>
-              <input
-                type="email"
-                required
-                autoComplete="email"
-                placeholder="Enter admin email"
-                value={loginForm.email}
-                onChange={(e) => setLoginForm({ ...loginForm, email: e.target.value })}
-                className={inputClass}
-              />
+          {adminForgotSuccess && (
+            <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-start gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{adminForgotSuccess}</span>
             </div>
-            <div>
-              <label className="font-bold text-stone-charcoal block mb-1">Password</label>
-              <input
-                type="password"
-                required
-                autoComplete="current-password"
-                placeholder="Enter admin password"
-                value={loginForm.password}
-                onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })}
-                className={inputClass}
-              />
+          )}
+
+          {adminAuthMode === 'login' ? (
+            <form onSubmit={handleAdminLogin} className="space-y-4 text-xs">
+              <div>
+                <label className="font-bold text-stone-charcoal block mb-1">Admin Email</label>
+                <input
+                  type="email"
+                  required
+                  autoComplete="email"
+                  placeholder="Enter admin email"
+                  value={loginForm.email}
+                  onChange={(e) => setLoginForm({ ...loginForm, email: e.target.value })}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="font-bold text-stone-charcoal">Password</label>
+                  <button
+                    type="button"
+                    onClick={() => switchAdminAuthMode('forgot')}
+                    className="text-[11px] font-semibold text-burgundy hover:underline"
+                  >
+                    Forgot Password?
+                  </button>
+                </div>
+                <div className="relative">
+                  <input
+                    type={showAdminLoginPass ? 'text' : 'password'}
+                    required
+                    autoComplete="current-password"
+                    placeholder="Enter admin password"
+                    value={loginForm.password}
+                    onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })}
+                    className={`${inputClass} pr-10`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowAdminLoginPass((v) => !v)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-rustic hover:text-burgundy"
+                    aria-label={showAdminLoginPass ? 'Hide password' : 'Show password'}
+                  >
+                    {showAdminLoginPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+              <button
+                type="submit"
+                disabled={loginLoading}
+                className="w-full py-3 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-bold text-xs shadow-md transition disabled:opacity-60"
+              >
+                {loginLoading ? 'Signing in...' : 'Sign In to Admin Panel'}
+              </button>
+            </form>
+          ) : (
+            <div className="space-y-4 text-xs">
+              <button
+                type="button"
+                onClick={() => switchAdminAuthMode('login')}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-rustic hover:text-burgundy"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Back to Sign In</span>
+              </button>
+
+              {adminForgotStep === 1 ? (
+                <form onSubmit={handleAdminForgotStep1} className="space-y-4">
+                  <div>
+                    <label className="font-bold text-stone-charcoal block mb-1">Admin Email</label>
+                    <input
+                      type="email"
+                      required
+                      placeholder="Enter your admin email"
+                      value={adminForgotEmail}
+                      onChange={(e) => setAdminForgotEmail(e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={adminForgotLoading}
+                    className="w-full py-3 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-bold text-xs shadow-md transition disabled:opacity-60"
+                  >
+                    {adminForgotLoading ? 'Sending Code...' : 'Send Reset Code'}
+                  </button>
+                </form>
+              ) : (
+                <form onSubmit={handleAdminForgotStep2} className="space-y-3.5">
+                  {adminForgotInfo && (
+                    <div className="p-3 rounded-2xl bg-butter border border-warm-cream text-xs text-stone-charcoal">
+                      {adminForgotInfo}
+                    </div>
+                  )}
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="font-bold text-stone-charcoal">Admin Email</label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAdminForgotStep(1);
+                          setLoginError('');
+                        }}
+                        className="text-[11px] font-semibold text-burgundy hover:underline"
+                      >
+                        Change email
+                      </button>
+                    </div>
+                    <input
+                      type="email"
+                      readOnly
+                      value={adminForgotEmail}
+                      className={`${inputClass} opacity-75 cursor-not-allowed`}
+                    />
+                  </div>
+                  <div>
+                    <label className="font-bold text-stone-charcoal block mb-1">6-Digit Reset Code</label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      required
+                      placeholder="Enter 6-digit code"
+                      value={adminForgotCode}
+                      onChange={(e) => setAdminForgotCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      className={`${inputClass} tracking-[0.2em] font-mono`}
+                    />
+                  </div>
+                  <div>
+                    <label className="font-bold text-stone-charcoal block mb-1">New Password (min 8 chars)</label>
+                    <div className="relative">
+                      <input
+                        type={showAdminForgotNewPass ? 'text' : 'password'}
+                        required
+                        minLength={8}
+                        placeholder="Enter new password"
+                        value={adminForgotNewPass}
+                        onChange={(e) => setAdminForgotNewPass(e.target.value)}
+                        className={`${inputClass} pr-10`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowAdminForgotNewPass((v) => !v)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-rustic hover:text-burgundy"
+                        aria-label={showAdminForgotNewPass ? 'Hide password' : 'Show password'}
+                      >
+                        {showAdminForgotNewPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="font-bold text-stone-charcoal block mb-1">Confirm New Password</label>
+                    <div className="relative">
+                      <input
+                        type={showAdminForgotConfirmPass ? 'text' : 'password'}
+                        required
+                        minLength={8}
+                        placeholder="Re-enter new password"
+                        value={adminForgotConfirmPass}
+                        onChange={(e) => setAdminForgotConfirmPass(e.target.value)}
+                        className={`${inputClass} pr-10`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowAdminForgotConfirmPass((v) => !v)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-rustic hover:text-burgundy"
+                        aria-label={showAdminForgotConfirmPass ? 'Hide password' : 'Show password'}
+                      >
+                        {showAdminForgotConfirmPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={adminForgotLoading}
+                    className="w-full py-3 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-bold text-xs shadow-md transition disabled:opacity-60"
+                  >
+                    {adminForgotLoading ? 'Updating...' : 'Save New Password'}
+                  </button>
+                </form>
+              )}
             </div>
-            <button
-              type="submit"
-              disabled={loginLoading}
-              className="w-full py-3 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-bold text-xs shadow-md transition disabled:opacity-60"
-            >
-              {loginLoading ? 'Signing in...' : 'Sign In to Admin Panel'}
-            </button>
-          </form>
+          )}
 
           <button
             type="button"
@@ -1193,7 +1470,7 @@ export default function AdminView() {
             </div>
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-bold uppercase tracking-wider bg-burgundy/10 text-burgundy px-2 py-0.5 rounded-full">
-                Admin CMS
+                Admin Panel
               </span>
               <span
                 className={`inline-flex items-center gap-1.5 text-[10px] px-2 py-0.5 rounded-full font-semibold ${
@@ -1207,7 +1484,7 @@ export default function AdminView() {
                     dbMode === 'offline' ? 'bg-amber-500' : 'bg-green-500 animate-pulse'
                   }`}
                 />
-                {dbMode === 'mysql' ? 'MySQL Live' : dbMode === 'sqlite' ? 'SQLite Live' : 'Offline Mode'}
+                {dbMode === 'offline' ? 'Offline' : 'Online'}
               </span>
             </div>
           </div>
@@ -1309,8 +1586,8 @@ export default function AdminView() {
               <div className="flex items-start gap-2.5">
                 <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
                 <div>
-                  <p className="font-bold">Database Connection Notice</p>
-                  <p>{dbError || 'Server health check reported offline. Live edits may not sync.'}</p>
+                  <p className="font-bold">Connection Notice</p>
+                  <p>{dbError || 'Could not reach the store server. Please check your connection and try again.'}</p>
                 </div>
               </div>
               <button
@@ -1318,7 +1595,7 @@ export default function AdminView() {
                 onClick={() => fetchAllData()}
                 className="px-4 py-1.5 rounded-full bg-red-700 text-white font-bold text-[11px] hover:bg-red-800 shrink-0 self-start sm:self-center"
               >
-                Retry Sync
+                Try Again
               </button>
             </div>
           )}
@@ -1666,7 +1943,7 @@ export default function AdminView() {
                   disabled={uploadingImage || savingAction}
                   className="px-5 py-2.5 rounded-full bg-burgundy hover:bg-burgundy-hover text-white text-xs font-bold shadow-sm transition shrink-0 disabled:opacity-60"
                 >
-                  Save All Copy
+                  Save
                 </button>
               </div>
 
@@ -1767,7 +2044,7 @@ export default function AdminView() {
                 disabled={uploadingImage || savingAction}
                 className="w-full py-3 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-bold text-xs shadow-md transition disabled:opacity-60"
               >
-                Save Headings &amp; Copy to Database
+                Save
               </button>
             </form>
           )}
@@ -1783,7 +2060,7 @@ export default function AdminView() {
                     Categories Manager
                   </h1>
                   <p className="text-xs text-rustic">
-                    Add categories, update titles/descriptions, and upload photos synced with live DB counts.
+                    Add categories, update titles and descriptions, and upload photos.
                   </p>
                 </div>
                 <button
@@ -1843,7 +2120,10 @@ export default function AdminView() {
                       placeholder="Image URL or upload"
                       className={inputClass}
                     />
-                    <label className="cursor-pointer px-4 py-2.5 bg-butter hover:bg-warm-cream border border-warm-cream rounded-xl font-bold text-xs flex items-center gap-1.5 shrink-0">
+                    <label
+                      onClick={(e) => e.stopPropagation()}
+                      className="cursor-pointer px-4 py-2.5 bg-butter hover:bg-warm-cream border border-warm-cream rounded-xl font-bold text-xs flex items-center gap-1.5 shrink-0"
+                    >
                       <Upload className="w-4 h-4 text-burgundy" />
                       <span>{uploadingImage ? 'Uploading...' : 'Upload'}</span>
                       <input
@@ -1868,7 +2148,7 @@ export default function AdminView() {
                     disabled={uploadingImage || savingAction}
                     className="px-5 py-2.5 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-bold text-xs shadow-sm disabled:opacity-60"
                   >
-                    Save Category to Database
+                    Save
                   </button>
                 </form>
               )}
@@ -2137,7 +2417,7 @@ export default function AdminView() {
                   className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-burgundy hover:bg-burgundy-hover text-white text-xs font-bold shadow-sm transition"
                 >
                   <Plus className="w-4 h-4" />
-                  <span>Add Coupon to Database</span>
+                  <span>Add Coupon</span>
                 </button>
               </form>
 
@@ -2345,7 +2625,7 @@ export default function AdminView() {
 
               {reviews.length === 0 ? (
                 <div className="bg-white rounded-3xl p-8 border border-warm-cream text-center text-xs text-rustic">
-                  No customer reviews found in the database yet.
+                  No customer reviews yet.
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -2434,7 +2714,7 @@ export default function AdminView() {
                   Registered Customers
                 </h1>
                 <p className="text-xs text-rustic">
-                  Live customer accounts synced from the database alongside order history totals.
+                  Registered customer accounts and their order history.
                 </p>
               </div>
 
@@ -2584,7 +2864,10 @@ export default function AdminView() {
                           placeholder="/assets/splash-screen.mp4"
                           className={inputClass}
                         />
-                        <label className="cursor-pointer px-3 py-2 bg-butter hover:bg-warm-cream border border-warm-cream rounded-xl font-bold text-xs flex items-center gap-1 shrink-0">
+                        <label
+                          onClick={(e) => e.stopPropagation()}
+                          className="cursor-pointer px-3 py-2 bg-butter hover:bg-warm-cream border border-warm-cream rounded-xl font-bold text-xs flex items-center gap-1 shrink-0"
+                        >
                           <Upload className="w-3.5 h-3.5 text-burgundy" />
                           <span>{uploadingImage ? 'Uploading...' : 'Upload Video'}</span>
                           <input
@@ -2618,7 +2901,7 @@ export default function AdminView() {
                     type="submit"
                     className="w-full py-3 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-bold text-xs shadow-md transition"
                   >
-                    Save Settings to Database
+                    Save
                   </button>
                 </form>
               </div>
@@ -2633,12 +2916,11 @@ export default function AdminView() {
                         <span>Shiprocket Store Pickup Address</span>
                       </h2>
                       <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-burgundy/10 text-burgundy">
-                        Active: {pickupData.activePickupLocation || 'Primary'} ({pickupData.source === 'admin' ? 'Admin DB' : 'Env Fallback'})
+                        Active: {pickupData.activePickupLocation || 'Primary'}
                       </span>
                     </div>
                     <p className="text-xs text-rustic mt-1">
-                      Used automatically for website order rates &amp; Shiprocket dispatch.{' '}
-                      <code className="text-[11px] bg-butter/70 px-1.5 py-0.5 rounded">SHIPROCKET_PICKUP_LOCATION</code> stays as safe fallback.
+                      Used automatically for shipping rates and Shiprocket pickup.
                     </p>
                   </div>
 
@@ -2794,7 +3076,7 @@ export default function AdminView() {
                       disabled={savingPickup}
                       className="px-5 py-2.5 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-bold text-xs shadow-sm transition disabled:opacity-60"
                     >
-                      {savingPickup ? 'Saving to Shiprocket...' : 'Save Pickup Address to Shiprocket'}
+                      {savingPickup ? 'Saving...' : 'Save Pickup Address'}
                     </button>
                   </form>
                 )}
@@ -2870,7 +3152,7 @@ export default function AdminView() {
                 </div>
 
                 <p className="text-[11px] text-rustic/85 border-t border-warm-cream/60 pt-3">
-                  Note: Shiprocket allows adding new pickup locations via API, while modifying existing ones in-place is only possible inside the Shiprocket dashboard. To switch locations here, add a new address with a fresh nickname and click <strong>Set as Active</strong>.
+                  Note: You can add new pickup addresses here. To edit an existing address, update it in Shiprocket or add a new address below and click <strong>Set as Active</strong>.
                 </p>
               </div>
 
@@ -2882,43 +3164,73 @@ export default function AdminView() {
                     <span>Admin Account &amp; Password</span>
                   </h2>
                   <p className="text-xs text-rustic mt-1">
-                    Signed in as <strong>{adminUser.email}</strong>. Update your admin password in the database at any time.
+                    Signed in as <strong>{adminUser.email}</strong>. Update your admin password at any time.
                   </p>
                 </div>
 
                 <form onSubmit={handleChangeAdminPassword} className="space-y-3 text-xs">
                   <div>
                     <label className="font-bold text-stone-charcoal block mb-1">Current Password</label>
-                    <input
-                      type="password"
-                      required
-                      value={passwordForm.currentPassword}
-                      onChange={(e) => setPasswordForm({ ...passwordForm, currentPassword: e.target.value })}
-                      className={inputClass}
-                    />
+                    <div className="relative">
+                      <input
+                        type={showRulePass.current ? 'text' : 'password'}
+                        required
+                        value={passwordForm.currentPassword}
+                        onChange={(e) => setPasswordForm({ ...passwordForm, currentPassword: e.target.value })}
+                        className={`${inputClass} pr-10`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowRulePass((p) => ({ ...p, current: !p.current }))}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-rustic hover:text-burgundy"
+                        aria-label={showRulePass.current ? 'Hide password' : 'Show password'}
+                      >
+                        {showRulePass.current ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="font-bold text-stone-charcoal block mb-1">New Password (min 8 chars)</label>
-                      <input
-                        type="password"
-                        required
-                        minLength={8}
-                        value={passwordForm.newPassword}
-                        onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })}
-                        className={inputClass}
-                      />
+                      <div className="relative">
+                        <input
+                          type={showRulePass.next ? 'text' : 'password'}
+                          required
+                          minLength={8}
+                          value={passwordForm.newPassword}
+                          onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })}
+                          className={`${inputClass} pr-10`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowRulePass((p) => ({ ...p, next: !p.next }))}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-rustic hover:text-burgundy"
+                          aria-label={showRulePass.next ? 'Hide password' : 'Show password'}
+                        >
+                          {showRulePass.next ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
                     </div>
                     <div>
                       <label className="font-bold text-stone-charcoal block mb-1">Confirm New Password</label>
-                      <input
-                        type="password"
-                        required
-                        minLength={8}
-                        value={passwordForm.confirmPassword}
-                        onChange={(e) => setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })}
-                        className={inputClass}
-                      />
+                      <div className="relative">
+                        <input
+                          type={showRulePass.confirm ? 'text' : 'password'}
+                          required
+                          minLength={8}
+                          value={passwordForm.confirmPassword}
+                          onChange={(e) => setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })}
+                          className={`${inputClass} pr-10`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowRulePass((p) => ({ ...p, confirm: !p.confirm }))}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-rustic hover:text-burgundy"
+                          aria-label={showRulePass.confirm ? 'Hide password' : 'Show password'}
+                        >
+                          {showRulePass.confirm ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
                     </div>
                   </div>
                   <button
@@ -3096,7 +3408,10 @@ export default function AdminView() {
                     onChange={(e) => setEditingBanner({ ...editingBanner, image: e.target.value })}
                     className={inputClass}
                   />
-                  <label className="cursor-pointer px-3 py-2 bg-butter hover:bg-warm-cream border border-warm-cream rounded-xl font-bold text-xs flex items-center gap-1 shrink-0">
+                  <label
+                    onClick={(e) => e.stopPropagation()}
+                    className="cursor-pointer px-3 py-2 bg-butter hover:bg-warm-cream border border-warm-cream rounded-xl font-bold text-xs flex items-center gap-1 shrink-0"
+                  >
                     <Upload className="w-4 h-4 text-burgundy" />
                     <span>{uploadingImage ? 'Uploading...' : 'Upload'}</span>
                     <input
@@ -3149,7 +3464,7 @@ export default function AdminView() {
                   onClick={() => handleSaveBanner(editingBanner)}
                   className="flex-1 py-2.5 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-bold shadow-sm disabled:opacity-60"
                 >
-                  {savingAction ? 'Saving...' : 'Save to Database'}
+                  {savingAction ? 'Saving...' : 'Save'}
                 </button>
               </div>
             </div>
@@ -3212,7 +3527,10 @@ export default function AdminView() {
                     onChange={(e) => setEditingCategory({ ...editingCategory, image: e.target.value })}
                     className={inputClass}
                   />
-                  <label className="cursor-pointer px-3 py-2 bg-butter hover:bg-warm-cream border border-warm-cream rounded-xl font-bold text-xs flex items-center gap-1 shrink-0">
+                  <label
+                    onClick={(e) => e.stopPropagation()}
+                    className="cursor-pointer px-3 py-2 bg-butter hover:bg-warm-cream border border-warm-cream rounded-xl font-bold text-xs flex items-center gap-1 shrink-0"
+                  >
                     <Upload className="w-4 h-4 text-burgundy" />
                     <span>{uploadingImage ? 'Uploading...' : 'Upload'}</span>
                     <input
@@ -3247,7 +3565,7 @@ export default function AdminView() {
                   onClick={() => handleSaveCategory(editingCategory)}
                   className="flex-1 py-2.5 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-bold shadow-sm disabled:opacity-60"
                 >
-                  {savingAction ? 'Saving...' : 'Save Category'}
+                  {savingAction ? 'Saving...' : 'Save'}
                 </button>
               </div>
             </div>
@@ -3329,7 +3647,7 @@ export default function AdminView() {
                   onClick={() => handleSaveCoupon(editingCoupon)}
                   className="flex-1 py-2.5 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-bold shadow-sm"
                 >
-                  Save Coupon
+                  Save
                 </button>
               </div>
             </div>
@@ -3577,7 +3895,10 @@ export default function AdminView() {
                 <label className="font-bold text-stone-charcoal block mb-1">
                   Product Photos ({Array.isArray(editingProduct.images) ? editingProduct.images.length : 0})
                 </label>
-                <label className="cursor-pointer w-full py-2.5 bg-butter hover:bg-warm-cream border border-dashed border-burgundy/40 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition">
+                <label
+                  onClick={(e) => e.stopPropagation()}
+                  className="cursor-pointer w-full py-2.5 bg-butter hover:bg-warm-cream border border-dashed border-burgundy/40 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition"
+                >
                   <Upload className="w-4 h-4 text-burgundy" />
                   <span>{uploadingImage ? 'Uploading...' : 'Upload Image File(s)'}</span>
                   <input
@@ -3660,7 +3981,7 @@ export default function AdminView() {
                   onClick={() => handleSaveProduct(editingProduct)}
                   className="flex-1 py-2.5 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-bold shadow-sm disabled:opacity-60"
                 >
-                  {savingAction ? 'Saving...' : 'Save Changes'}
+                  {savingAction ? 'Saving...' : 'Save'}
                 </button>
               </div>
             </div>
@@ -3763,7 +4084,10 @@ export default function AdminView() {
                 <label className="font-bold text-stone-charcoal block mb-1">
                   Product Photos ({Array.isArray(newProductForm.images) ? newProductForm.images.length : 0})
                 </label>
-                <label className="cursor-pointer w-full py-2.5 bg-butter hover:bg-warm-cream border border-dashed border-burgundy/40 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition">
+                <label
+                  onClick={(e) => e.stopPropagation()}
+                  className="cursor-pointer w-full py-2.5 bg-butter hover:bg-warm-cream border border-dashed border-burgundy/40 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition"
+                >
                   <Upload className="w-4 h-4 text-burgundy" />
                   <span>{uploadingImage ? 'Uploading...' : 'Upload Photo(s) from Device'}</span>
                   <input
@@ -3928,7 +4252,7 @@ export default function AdminView() {
                   disabled={uploadingImage || savingAction}
                   className="flex-1 py-2.5 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-bold shadow-sm disabled:opacity-60"
                 >
-                  {savingAction ? 'Saving...' : 'Save Product to DB'}
+                  {savingAction ? 'Saving...' : 'Save'}
                 </button>
               </div>
             </form>

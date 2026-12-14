@@ -20,11 +20,17 @@ export default function CheckoutView() {
     applyCouponCode,
     removeCoupon,
     user,
+    authLoading,
+    storeSettings,
+    setPostAuthView,
     setCurrentView,
     showToast,
     placeOrder,
     finalizeExternalOrder,
   } = useShop();
+
+  const rawSupportDigits = String(storeSettings?.support_phone || '919603563863').replace(/\D/g, '');
+  const supportWaDigits = rawSupportDigits.length === 10 ? `91${rawSupportDigits}` : rawSupportDigits || '919603563863';
 
   const initialAddr =
     userAddresses.find((a) => a.id === selectedAddressId) || userAddresses[0] || {};
@@ -274,13 +280,13 @@ export default function CheckoutView() {
       .join('\n');
     const subtotalOnly = Math.max(0, cartCalculations.subtotal - cartCalculations.discount);
     const msg = `Hi SMOL, I'd like to place a WhatsApp order (no Shiprocket delivery):\n\n${itemsText}\n\nTotal: ₹${subtotalOnly.toLocaleString('en-IN')}\nName: ${firstName} ${lastName}\nPhone: ${mobile}`;
-    window.open(`https://wa.me/919603563863?text=${encodeURIComponent(msg)}`, '_blank', 'noreferrer');
+    window.open(`https://wa.me/${supportWaDigits}?text=${encodeURIComponent(msg)}`, '_blank', 'noreferrer');
 
     if (email.trim() && firstName.trim()) {
       await placeOrder({
         customerName: `${firstName} ${lastName}`.trim(),
         customerEmail: email,
-        customerPhone: mobile || '9603563863',
+        customerPhone: mobile || supportWaDigits.slice(-10),
         deliveryAddress: {
           line1: address || 'WhatsApp Order',
           city: city || 'Hyderabad',
@@ -292,6 +298,43 @@ export default function CheckoutView() {
       });
     }
   };
+
+  if (!user && !authLoading && !isOrderPlaced) {
+    return (
+      <div className="pb-24 pt-10 max-w-md mx-auto px-4 text-center space-y-5">
+        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-warm-cream shadow-soft space-y-4">
+          <span className="text-[10px] font-semibold text-burgundy uppercase tracking-[0.22em] block">
+            Checkout Sign In
+          </span>
+          <h2 className="font-serif text-2xl sm:text-3xl font-normal text-stone-charcoal">
+            Sign In or Create an Account to Checkout
+          </h2>
+          <p className="text-xs text-rustic leading-relaxed">
+            Your shopping bag is saved! Please sign in or register an account to place your order and track delivery.
+          </p>
+          <div className="space-y-2.5 pt-2">
+            <button
+              type="button"
+              onClick={() => {
+                setPostAuthView('checkout');
+                setCurrentView('account');
+              }}
+              className="w-full py-3.5 rounded-full bg-burgundy hover:bg-burgundy-hover text-white text-xs font-semibold uppercase tracking-[0.18em] shadow-md transition"
+            >
+              Sign In / Create Account
+            </button>
+            <button
+              type="button"
+              onClick={() => setCurrentView('cart')}
+              className="w-full py-3 rounded-full border border-warm-cream text-rustic hover:bg-butter text-xs font-semibold transition"
+            >
+              Back to Bag
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (isOrderPlaced) {
     return (

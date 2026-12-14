@@ -4,8 +4,18 @@ import {
   CATEGORIES,
   INITIAL_BANNERS,
   INITIAL_SETTINGS,
-  INITIAL_CART_ITEMS,
 } from '../data/mockData';
+
+function readStoredList(key) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
 
 const ShopContext = createContext();
 
@@ -32,10 +42,11 @@ export function ShopProvider({ children }) {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [toastMessage, setToastMessage] = useState(null);
+  const [postAuthView, setPostAuthView] = useState(null);
 
-  // E-commerce cart & wishlist (Zero forced coupons!)
-  const [wishlist, setWishlist] = useState(['classic-solitaire-ring', 'floral-drop-earrings']);
-  const [cart, setCart] = useState(INITIAL_CART_ITEMS);
+  // E-commerce cart & wishlist (Persisted locally & reconciled with live catalogue)
+  const [wishlist, setWishlist] = useState(() => readStoredList('smol_wishlist_v1'));
+  const [cart, setCart] = useState(() => readStoredList('smol_cart_v1'));
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [selectedAddressId, setSelectedAddressId] = useState('');
   const [userAddresses, setUserAddresses] = useState([]);
@@ -46,6 +57,27 @@ export function ShopProvider({ children }) {
   const [authLoading, setAuthLoading] = useState(true);
 
   const toastTimerRef = useRef(null);
+  const currentViewRef = useRef(currentView);
+
+  useEffect(() => {
+    currentViewRef.current = currentView;
+  }, [currentView]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('smol_wishlist_v1', JSON.stringify(wishlist));
+    } catch {
+      // ignore storage errors
+    }
+  }, [wishlist]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('smol_cart_v1', JSON.stringify(cart));
+    } catch {
+      // ignore storage errors
+    }
+  }, [cart]);
 
   const showToast = useCallback((msg) => {
     setToastMessage(msg);
@@ -85,6 +117,18 @@ export function ShopProvider({ children }) {
           if (!prev) return prodsRes[0] || null;
           return prodsRes.find((p) => p.id === prev.id) || prodsRes[0] || prev;
         });
+        if (prodsRes.length > 0) {
+          const liveById = new Map(prodsRes.map((p) => [p.id, p]));
+          setCart((prev) =>
+            prev
+              .map((item) => {
+                const fresh = item?.product?.id ? liveById.get(item.product.id) : null;
+                return fresh ? { ...item, product: fresh } : null;
+              })
+              .filter(Boolean)
+          );
+          setWishlist((prev) => prev.filter((id) => liveById.has(id)));
+        }
       }
       if (Array.isArray(catsRes)) {
         setCategories(catsRes);
@@ -166,6 +210,7 @@ export function ShopProvider({ children }) {
 
     let lastSyncAt = Date.now();
     const syncIfStale = () => {
+      if (currentViewRef.current === 'admin') return;
       if (Date.now() - lastSyncAt > 2000) {
         lastSyncAt = Date.now();
         loadDatabaseData();
@@ -374,6 +419,19 @@ export function ShopProvider({ children }) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const requireAuthForCheckout = useCallback(() => {
+    if (user) {
+      setCurrentView('checkout');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return true;
+    }
+    setPostAuthView('checkout');
+    showToast('Please sign in or create an account to continue to checkout');
+    setCurrentView('account');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return false;
+  }, [user, showToast]);
+
   // Validate coupon strictly against Admin-created coupons in DB
   const applyCouponCode = async (code) => {
     const cleanCode = String(code || '').trim().toUpperCase();
@@ -575,6 +633,9 @@ export function ShopProvider({ children }) {
       value={{
         currentView,
         setCurrentView: navigateTo,
+        postAuthView,
+        setPostAuthView,
+        requireAuthForCheckout,
         activeCategory,
         setActiveCategory: navigateToCategory,
         selectedProduct,

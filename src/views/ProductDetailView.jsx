@@ -20,6 +20,7 @@ export default function ProductDetailView() {
     setCurrentView,
     setActiveCategory,
     addToCart,
+    requireAuthForCheckout,
     toggleWishlist,
     isWishlisted,
     showToast,
@@ -28,6 +29,8 @@ export default function ProductDetailView() {
   const product = selectedProduct;
   const wishlisted = isWishlisted(product.id);
   const images = product.images?.length ? product.images : [];
+  const isOutOfStock =
+    product.stockQuantity !== undefined && Number(product.stockQuantity) <= 0;
 
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [selectedSize, setSelectedSize] = useState(
@@ -127,8 +130,12 @@ export default function ProductDetailView() {
   }, [isZoomOpen, images.length]);
 
   const handleBuyNow = () => {
+    if (isOutOfStock) {
+      showToast('This piece is currently out of stock');
+      return;
+    }
     addToCart(product, selectedSize, quantity);
-    setCurrentView('cart');
+    requireAuthForCheckout();
   };
 
   const handleShare = () => {
@@ -421,17 +428,25 @@ export default function ProductDetailView() {
           <div className="hidden sm:grid grid-cols-2 gap-3 pt-2">
             <button
               type="button"
-              onClick={() => addToCart(product, selectedSize, quantity)}
-              className="py-3 px-5 rounded-full border-2 border-burgundy text-burgundy font-semibold text-xs uppercase tracking-wider hover:bg-burgundy/5 transition"
+              disabled={isOutOfStock}
+              onClick={() => {
+                if (isOutOfStock) {
+                  showToast('This piece is currently out of stock');
+                  return;
+                }
+                addToCart(product, selectedSize, quantity);
+              }}
+              className="py-3 px-5 rounded-full border-2 border-burgundy text-burgundy font-semibold text-xs uppercase tracking-wider hover:bg-burgundy/5 transition disabled:opacity-45 disabled:cursor-not-allowed"
             >
-              Add to Bag
+              {isOutOfStock ? 'Out of Stock' : 'Add to Bag'}
             </button>
             <button
               type="button"
+              disabled={isOutOfStock}
               onClick={handleBuyNow}
-              className="py-3 px-5 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-semibold text-xs uppercase tracking-wider shadow-md transition"
+              className="py-3 px-5 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-semibold text-xs uppercase tracking-wider shadow-md transition disabled:opacity-45 disabled:cursor-not-allowed"
             >
-              Buy Now
+              {isOutOfStock ? 'Out of Stock' : 'Buy Now'}
             </button>
           </div>
         </div>
@@ -442,17 +457,25 @@ export default function ProductDetailView() {
         <div className="flex items-center gap-3 max-w-md mx-auto">
           <button
             type="button"
-            onClick={() => addToCart(product, selectedSize, quantity)}
-            className="flex-1 py-3 px-4 rounded-full border border-burgundy text-burgundy text-xs font-bold hover:bg-burgundy/5 transition uppercase tracking-wide"
+            disabled={isOutOfStock}
+            onClick={() => {
+              if (isOutOfStock) {
+                showToast('This piece is currently out of stock');
+                return;
+              }
+              addToCart(product, selectedSize, quantity);
+            }}
+            className="flex-1 py-3 px-4 rounded-full border border-burgundy text-burgundy text-xs font-bold hover:bg-burgundy/5 transition uppercase tracking-wide disabled:opacity-45 disabled:cursor-not-allowed"
           >
-            Add to Bag
+            {isOutOfStock ? 'Out of Stock' : 'Add to Bag'}
           </button>
           <button
             type="button"
+            disabled={isOutOfStock}
             onClick={handleBuyNow}
-            className="flex-1 py-3 px-4 rounded-full bg-burgundy hover:bg-burgundy-hover text-white text-xs font-bold shadow-md transition uppercase tracking-wide"
+            className="flex-1 py-3 px-4 rounded-full bg-burgundy hover:bg-burgundy-hover text-white text-xs font-bold shadow-md transition uppercase tracking-wide disabled:opacity-45 disabled:cursor-not-allowed"
           >
-            Buy Now
+            {isOutOfStock ? 'Out of Stock' : 'Buy Now'}
           </button>
         </div>
       </div>
