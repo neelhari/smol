@@ -1113,9 +1113,9 @@ export default function AdminView() {
 
   return (
     <div className="min-h-screen bg-[#FAF9F7] text-stone-charcoal font-sans flex">
-      {/* LEFT SIDEBAR (Desktop Fixed + Mobile Drawer) */}
+      {/* LEFT SIDEBAR (Desktop Sticky + Mobile Drawer) */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-64 bg-white border-r border-warm-cream flex flex-col justify-between transition-transform duration-200 lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 w-64 bg-white border-r border-warm-cream flex flex-col justify-between transition-transform duration-200 overflow-y-auto lg:sticky lg:top-0 lg:h-screen lg:shrink-0 lg:translate-x-0 ${
           isSidebarOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
         }`}
       >
@@ -1583,20 +1583,6 @@ export default function AdminView() {
                     </section>
                   );
                 })}
-              </div>
-
-              {/* Helpful link for Promise & Story cards */}
-              <div className="rounded-2xl bg-butter/50 border border-warm-cream p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="text-xs text-stone-charcoal">
-                  <strong>Looking for The SMOL Promise or The Story of SMOL?</strong> All text and optional photos for those story cards are editable in <strong>Headings &amp; Copy</strong>.
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('headings')}
-                  className="px-4 py-2 rounded-full bg-white border border-warm-cream hover:border-burgundy text-xs font-bold text-burgundy shrink-0 self-start sm:self-center transition"
-                >
-                  Open Headings &amp; Copy
-                </button>
               </div>
             </div>
           )}
