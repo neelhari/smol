@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import multer from 'multer';
+import sharp from 'sharp';
 import crypto from 'crypto';
 import path from 'path';
 import fs from 'fs';
@@ -14,6 +15,8 @@ import {
   verifyPassword,
   signSessionToken,
   verifySessionToken,
+  signAdminToken,
+  verifyAdminToken,
   hashResetCode,
   verifyResetCode,
   sanitizeUser,
@@ -53,6 +56,61 @@ function toFiniteInt(val, fallback) {
   return Number.isFinite(n) ? n : fallback;
 }
 
+function safeJsonParse(raw, fallback) {
+  if (raw === undefined || raw === null || raw === '') return fallback;
+  if (typeof raw !== 'string') return raw;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return fallback;
+  }
+}
+
+const adminLoginAttempts = new Map();
+const ADMIN_LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const MAX_ADMIN_LOGIN_ATTEMPTS = 10;
+
+function checkAdminLoginRateLimit(ip) {
+  const key = ip || 'unknown';
+  const now = Date.now();
+  const entry = adminLoginAttempts.get(key);
+  if (!entry || now - entry.windowStart > ADMIN_LOGIN_WINDOW_MS) {
+    adminLoginAttempts.set(key, { count: 1, windowStart: now });
+    return true;
+  }
+  if (entry.count >= MAX_ADMIN_LOGIN_ATTEMPTS) {
+    return false;
+  }
+  entry.count += 1;
+  return true;
+}
+
+async function getAuthenticatedAdmin(req) {
+  const authHeader = req.headers.authorization || '';
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  if (!token) return null;
+  const payload = verifyAdminToken(token);
+  if (!payload?.sub) return null;
+  const admin = await get(
+    'SELECT id, name, email, role, created_at, updated_at FROM admins WHERE id = ?',
+    [payload.sub]
+  );
+  return admin || null;
+}
+
+async function requireAdmin(req, res, next) {
+  try {
+    const admin = await getAuthenticatedAdmin(req);
+    if (!admin) {
+      return res.status(401).json({ error: 'Admin authentication required' });
+    }
+    req.admin = admin;
+    next();
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+}
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -71,31 +129,16 @@ app.use('/api', (req, res, next) => {
   next();
 });
 
-// Ensure uploads folder exists
+// Legacy static uploads directory (kept only to serve historical files if any exist on disk)
 const uploadsDir = path.join(__dirname, '..', 'public', 'uploads');
-if (!fs.existsSync(uploadsDir)) {
-  fs.mkdirSync(uploadsDir, { recursive: true });
+if (fs.existsSync(uploadsDir)) {
+  app.use('/uploads', express.static(uploadsDir));
 }
 
-// Serve uploaded files statically
-app.use('/uploads', express.static(uploadsDir));
-
-// Multer Storage Configuration
-const storage = multer.diskStorage({
-  destination: function (req, file, cb) {
-    cb(null, uploadsDir);
-  },
-  filename: function (req, file, cb) {
-    const ext = path.extname(file.originalname);
-    const cleanName = path.basename(file.originalname, ext).replace(/[^a-zA-Z0-9_-]/g, '');
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e4);
-    cb(null, `${cleanName}-${uniqueSuffix}${ext}`);
-  },
-});
-
+// Multer Memory Storage Configuration (all uploads are processed in RAM & stored directly in DB)
 const upload = multer({
-  storage,
-  limits: { fileSize: 50 * 1024 * 1024 }, // 50MB limit
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 15 * 1024 * 1024 }, // 15MB limit
   fileFilter: (req, file, cb) => {
     if (file.mimetype.startsWith('image/') || file.mimetype.startsWith('video/')) {
       cb(null, true);
@@ -105,10 +148,15 @@ const upload = multer({
   },
 });
 
-// Seed Database on startup
-seedDatabaseIfEmpty().catch((err) => {
-  console.error('Database initialization error:', err);
-});
+function uploadSingleImage(req, res, next) {
+  upload.single('image')(req, res, (err) => {
+    if (err) {
+      const status = err.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+      return res.status(status).json({ error: err.message || 'Invalid file upload' });
+    }
+    next();
+  });
+}
 
 // Health Check Endpoint (Reports live DB mode: mysql vs sqlite)
 app.get('/api/health', async (req, res) => {
@@ -121,36 +169,137 @@ app.get('/api/health', async (req, res) => {
 });
 
 // ==========================================
-// 1. IMAGE / VIDEO UPLOAD ENDPOINT (Persisted in DB for <=10MB)
+// 0. ADMIN AUTHENTICATION API
 // ==========================================
-app.post('/api/upload', upload.single('image'), async (req, res) => {
+app.post('/api/admin/login', async (req, res) => {
   try {
-    if (!req.file) {
-      return res.status(400).json({ error: 'No image file uploaded' });
-    }
-
-    if (req.file.size <= 10 * 1024 * 1024) {
-      const ext = path.extname(req.file.filename) || '';
-      const mediaId = `med-${Date.now()}-${Math.round(Math.random() * 1e4)}${ext}`;
-      const fileBuf = await fs.promises.readFile(req.file.path);
-      const createdAt = new Date().toISOString().slice(0, 19).replace('T', ' ');
-      await run(
-        'INSERT INTO media_files (id, filename, mimetype, data, created_at) VALUES (?, ?, ?, ?, ?)',
-        [mediaId, req.file.filename, req.file.mimetype || 'application/octet-stream', fileBuf, createdAt]
-      );
-      return res.json({
-        success: true,
-        url: `/api/media/${mediaId}`,
-        filename: req.file.filename,
-        persistedInDb: true,
+    const clientIp = req.ip || req.headers['x-forwarded-for'] || 'unknown';
+    if (!checkAdminLoginRateLimit(String(clientIp))) {
+      return res.status(429).json({
+        error: 'Too many login attempts. Please wait 15 minutes before trying again.',
       });
     }
 
-    const fileUrl = `/uploads/${req.file.filename}`;
-    res.json({ success: true, url: fileUrl, filename: req.file.filename, persistedInDb: false });
+    const { email, password } = req.body || {};
+    const cleanEmail = normalizeEmail(email);
+    if (!cleanEmail || !isValidEmail(cleanEmail) || typeof password !== 'string' || !password) {
+      return res.status(400).json({ error: 'Valid admin email and password are required' });
+    }
+
+    const admin = await get('SELECT * FROM admins WHERE LOWER(email) = ?', [cleanEmail]);
+    if (!admin || !verifyPassword(password, admin.password_hash)) {
+      return res.status(401).json({ error: 'Invalid admin email or password' });
+    }
+
+    const token = signAdminToken(admin);
+    res.json({
+      token,
+      admin: {
+        id: admin.id,
+        name: admin.name,
+        email: admin.email,
+        role: admin.role,
+      },
+    });
+  } catch (error) {
+    console.error('Admin login error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.get('/api/admin/me', requireAdmin, async (req, res) => {
+  res.json({ admin: req.admin });
+});
+
+app.put('/api/admin/password', requireAdmin, async (req, res) => {
+  try {
+    const { currentPassword, newPassword } = req.body || {};
+    if (typeof currentPassword !== 'string' || !currentPassword) {
+      return res.status(400).json({ error: 'Current password is required' });
+    }
+    if (typeof newPassword !== 'string' || newPassword.length < 8) {
+      return res.status(400).json({ error: 'New password must be at least 8 characters long' });
+    }
+
+    const adminRow = await get('SELECT * FROM admins WHERE id = ?', [req.admin.id]);
+    if (!adminRow || !verifyPassword(currentPassword, adminRow.password_hash)) {
+      return res.status(401).json({ error: 'Current password is incorrect' });
+    }
+
+    const nextHash = hashPassword(newPassword);
+    const nowSql = new Date().toISOString().slice(0, 19).replace('T', ' ');
+    await run('UPDATE admins SET password_hash = ?, updated_at = ? WHERE id = ?', [
+      nextHash,
+      nowSql,
+      req.admin.id,
+    ]);
+
+    res.json({ success: true, message: 'Admin password updated successfully' });
+  } catch (error) {
+    console.error('Admin password update error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ==========================================
+// 1. IMAGE / VIDEO UPLOAD ENDPOINT (RAM + Sharp Optimization -> DB)
+// ==========================================
+app.post('/api/upload', requireAdmin, uploadSingleImage, async (req, res) => {
+  try {
+    if (!req.file || !req.file.buffer) {
+      return res.status(400).json({ error: 'No image or video file uploaded' });
+    }
+
+    const origExt = path.extname(req.file.originalname || '');
+    const cleanBase = path
+      .basename(req.file.originalname || 'upload', origExt)
+      .replace(/[^a-zA-Z0-9_-]/g, '') || 'media';
+    const isSvg = req.file.mimetype === 'image/svg+xml';
+    const isImage = req.file.mimetype.startsWith('image/');
+
+    let finalBuffer = req.file.buffer;
+    let finalMime = req.file.mimetype || 'application/octet-stream';
+    let finalExt = origExt || (isImage ? '.webp' : '.mp4');
+
+    if (isImage && !isSvg) {
+      try {
+        finalBuffer = await sharp(req.file.buffer)
+          .rotate()
+          .resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true })
+          .webp({ quality: 84 })
+          .toBuffer();
+        finalMime = 'image/webp';
+        finalExt = '.webp';
+      } catch (sharpErr) {
+        console.warn('Sharp optimization skipped, storing original image buffer:', sharpErr.message);
+      }
+    }
+
+    if (finalBuffer.length > 14 * 1024 * 1024) {
+      return res.status(413).json({
+        error: 'Uploaded media exceeds 14 MB after processing. Please upload a smaller file.',
+      });
+    }
+
+    const mediaId = `med-${Date.now()}-${Math.round(Math.random() * 1e4)}${finalExt}`;
+    const storedFilename = `${cleanBase}-${Date.now()}${finalExt}`;
+    const createdAt = new Date().toISOString().slice(0, 19).replace('T', ' ');
+
+    await run(
+      'INSERT INTO media_files (id, filename, mimetype, data, created_at) VALUES (?, ?, ?, ?, ?)',
+      [mediaId, storedFilename, finalMime, finalBuffer, createdAt]
+    );
+
+    res.json({
+      success: true,
+      url: `/api/media/${mediaId}`,
+      filename: storedFilename,
+      persistedInDb: true,
+      bytes: finalBuffer.length,
+    });
   } catch (error) {
     console.error('Upload error:', error);
-    res.status(500).json({ error: 'Failed to upload image' });
+    res.status(500).json({ error: error.message || 'Failed to upload media' });
   }
 });
 
@@ -180,7 +329,7 @@ app.get('/api/banners', async (req, res) => {
   }
 });
 
-app.put('/api/banners/:id', async (req, res) => {
+app.put('/api/banners/:id', requireAdmin, async (req, res) => {
   try {
     const { id } = req.params;
     const { title, subtitle, cta, image, target_category, badge, sort_order, is_active } = req.body;
@@ -217,7 +366,7 @@ app.put('/api/banners/:id', async (req, res) => {
   }
 });
 
-app.post('/api/banners', async (req, res) => {
+app.post('/api/banners', requireAdmin, async (req, res) => {
   try {
     const { type, title, subtitle, cta, image, target_category, badge, sort_order, is_active } = req.body;
     const id = `${type || 'hero'}-${Date.now()}`;
@@ -244,7 +393,7 @@ app.post('/api/banners', async (req, res) => {
   }
 });
 
-app.delete('/api/banners/:id', async (req, res) => {
+app.delete('/api/banners/:id', requireAdmin, async (req, res) => {
   try {
     await run('DELETE FROM banners WHERE id = ?', [req.params.id]);
     res.json({ success: true });
@@ -272,8 +421,8 @@ app.get('/api/products', async (req, res) => {
       lengthCm: p.length_cm ?? 12,
       breadthCm: p.breadth_cm ?? 10,
       heightCm: p.height_cm ?? 5,
-      sizes: p.sizes ? JSON.parse(p.sizes) : [],
-      images: p.images ? JSON.parse(p.images) : [],
+      sizes: safeJsonParse(p.sizes, []),
+      images: safeJsonParse(p.images, []),
     }));
     res.json(products);
   } catch (error) {
@@ -281,7 +430,7 @@ app.get('/api/products', async (req, res) => {
   }
 });
 
-app.post('/api/products', async (req, res) => {
+app.post('/api/products', requireAdmin, async (req, res) => {
   try {
     const {
       name,
@@ -304,7 +453,13 @@ app.post('/api/products', async (req, res) => {
       heightCm,
     } = req.body;
 
-    const id = name.toLowerCase().replace(/[^a-z0-9]/g, '-') + '-' + Math.round(Math.random() * 1000);
+    const cleanName = String(name || '').trim();
+    const numPrice = Number(price);
+    if (!cleanName || !Number.isFinite(numPrice) || numPrice <= 0) {
+      return res.status(400).json({ error: 'Valid product name and positive price are required' });
+    }
+
+    const id = cleanName.toLowerCase().replace(/[^a-z0-9]/g, '-') + '-' + Math.round(Math.random() * 1000);
 
     await run(
       `INSERT INTO products (
@@ -346,7 +501,7 @@ app.post('/api/products', async (req, res) => {
   }
 });
 
-app.put('/api/products/:id', async (req, res) => {
+app.put('/api/products/:id', requireAdmin, async (req, res) => {
   try {
     const { id } = req.params;
     const {
@@ -369,6 +524,10 @@ app.put('/api/products/:id', async (req, res) => {
       breadthCm,
       heightCm,
     } = req.body;
+
+    if (price !== undefined && (!Number.isFinite(Number(price)) || Number(price) <= 0)) {
+      return res.status(400).json({ error: 'Product price must be a positive number' });
+    }
 
     await run(
       `UPDATE products
@@ -422,7 +581,7 @@ app.put('/api/products/:id', async (req, res) => {
   }
 });
 
-app.delete('/api/products/:id', async (req, res) => {
+app.delete('/api/products/:id', requireAdmin, async (req, res) => {
   try {
     const { id } = req.params;
     await run('DELETE FROM products WHERE id = ?', [id]);
@@ -462,7 +621,7 @@ app.get('/api/categories', async (req, res) => {
   }
 });
 
-app.post('/api/categories', async (req, res) => {
+app.post('/api/categories', requireAdmin, async (req, res) => {
   try {
     const { id: rawId, name, tagline, description, image } = req.body || {};
     const cleanName = String(name || '').trim();
@@ -494,7 +653,7 @@ app.post('/api/categories', async (req, res) => {
   }
 });
 
-app.put('/api/categories/:id', async (req, res) => {
+app.put('/api/categories/:id', requireAdmin, async (req, res) => {
   try {
     const { id } = req.params;
     const { name, tagline, description, image } = req.body;
@@ -516,8 +675,17 @@ app.put('/api/categories/:id', async (req, res) => {
   }
 });
 
-app.delete('/api/categories/:id', async (req, res) => {
+app.delete('/api/categories/:id', requireAdmin, async (req, res) => {
   try {
+    const prodCountRow = await get('SELECT COUNT(*) as count FROM products WHERE LOWER(category) = LOWER(?)', [
+      req.params.id,
+    ]);
+    const prodCount = Number(prodCountRow?.count || 0);
+    if (prodCount > 0) {
+      return res.status(409).json({
+        error: `Cannot delete category "${req.params.id}" because ${prodCount} product(s) still belong to it. Reassign or delete those products first.`,
+      });
+    }
     await run('DELETE FROM categories WHERE id = ?', [req.params.id]);
     res.json({ success: true });
   } catch (error) {
@@ -626,13 +794,13 @@ app.post('/api/shipping/estimate', async (req, res) => {
   }
 });
 
-app.get('/api/orders', async (req, res) => {
+app.get('/api/orders', requireAdmin, async (req, res) => {
   try {
     const rawOrders = await query('SELECT * FROM orders ORDER BY created_at DESC');
     const orders = rawOrders.map((o) => ({
       ...o,
-      deliveryAddress: JSON.parse(o.delivery_address || '{}'),
-      items: JSON.parse(o.items || '[]'),
+      deliveryAddress: safeJsonParse(o.delivery_address, {}),
+      items: safeJsonParse(o.items, []),
     }));
     res.json(orders);
   } catch (error) {
@@ -1001,7 +1169,7 @@ app.post('/api/orders', async (req, res) => {
   }
 });
 
-app.put('/api/orders/:id/status', async (req, res) => {
+app.put('/api/orders/:id/status', requireAdmin, async (req, res) => {
   try {
     const { id } = req.params;
     const { status } = req.body;
@@ -1030,7 +1198,7 @@ app.get('/api/settings', async (req, res) => {
   }
 });
 
-app.put('/api/settings', async (req, res) => {
+app.put('/api/settings', requireAdmin, async (req, res) => {
   try {
     const entries = Object.entries(req.body);
     for (const [k, v] of entries) {
@@ -1048,7 +1216,7 @@ app.put('/api/settings', async (req, res) => {
 // ==========================================
 // 6B. SHIPROCKET PICKUP LOCATIONS API
 // ==========================================
-app.get('/api/shiprocket/pickups', async (req, res) => {
+app.get('/api/shiprocket/pickups', requireAdmin, async (req, res) => {
   try {
     const activeFromDb = await getActivePickupSetting();
     const envFallback = process.env.SHIPROCKET_PICKUP_LOCATION || 'Primary';
@@ -1081,7 +1249,7 @@ app.get('/api/shiprocket/pickups', async (req, res) => {
   }
 });
 
-app.put('/api/shiprocket/pickups/active', async (req, res) => {
+app.put('/api/shiprocket/pickups/active', requireAdmin, async (req, res) => {
   try {
     const cleanName = String(req.body?.pickup_location || '').trim();
     if (!cleanName) {
@@ -1098,7 +1266,7 @@ app.put('/api/shiprocket/pickups/active', async (req, res) => {
   }
 });
 
-app.post('/api/shiprocket/pickups', async (req, res) => {
+app.post('/api/shiprocket/pickups', requireAdmin, async (req, res) => {
   try {
     const {
       pickup_location,
@@ -1166,7 +1334,7 @@ app.get('/api/coupons', async (req, res) => {
   }
 });
 
-app.post('/api/coupons', async (req, res) => {
+app.post('/api/coupons', requireAdmin, async (req, res) => {
   try {
     const { code, discount_type, discount_value, min_order, is_active } = req.body;
     const cleanCode = String(code || '').trim().toUpperCase();
@@ -1201,7 +1369,7 @@ app.post('/api/coupons', async (req, res) => {
   }
 });
 
-app.put('/api/coupons/:id', async (req, res) => {
+app.put('/api/coupons/:id', requireAdmin, async (req, res) => {
   try {
     const { id } = req.params;
     const { code, discount_type, discount_value, min_order, is_active } = req.body;
@@ -1230,7 +1398,7 @@ app.put('/api/coupons/:id', async (req, res) => {
   }
 });
 
-app.delete('/api/coupons/:id', async (req, res) => {
+app.delete('/api/coupons/:id', requireAdmin, async (req, res) => {
   try {
     await run('DELETE FROM coupons WHERE id = ?', [req.params.id]);
     res.json({ success: true });
@@ -1270,7 +1438,7 @@ app.post('/api/coupons/validate', async (req, res) => {
 // ==========================================
 // 8. ANALYTICS / STATS FOR ADMIN DASHBOARD
 // ==========================================
-app.get('/api/stats', async (req, res) => {
+app.get('/api/stats', requireAdmin, async (req, res) => {
   try {
     const totalOrdersRow = await get('SELECT COUNT(*) as count FROM orders');
     const totalRevenueRow = await get("SELECT COALESCE(SUM(total), 0) as total FROM orders WHERE status != 'Cancelled'");
@@ -1636,6 +1804,86 @@ app.post('/api/reviews', async (req, res) => {
   }
 });
 
+// ==========================================
+// 11. ADMIN REVIEWS MODERATION & CUSTOMERS API
+// ==========================================
+app.get('/api/admin/reviews', requireAdmin, async (req, res) => {
+  try {
+    const rows = await query('SELECT * FROM reviews ORDER BY created_at DESC');
+    res.json(rows);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.put('/api/admin/reviews/:id', requireAdmin, async (req, res) => {
+  try {
+    const { is_approved, is_verified } = req.body || {};
+    await run(
+      `UPDATE reviews
+       SET is_approved = COALESCE(?, is_approved),
+           is_verified = COALESCE(?, is_verified)
+       WHERE id = ?`,
+      [
+        is_approved !== undefined ? (is_approved ? 1 : 0) : null,
+        is_verified !== undefined ? (is_verified ? 1 : 0) : null,
+        req.params.id,
+      ]
+    );
+    const updated = await get('SELECT * FROM reviews WHERE id = ?', [req.params.id]);
+    if (!updated) return res.status(404).json({ error: 'Review not found' });
+    res.json(updated);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.delete('/api/admin/reviews/:id', requireAdmin, async (req, res) => {
+  try {
+    await run('DELETE FROM reviews WHERE id = ?', [req.params.id]);
+    res.json({ success: true });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.get('/api/admin/customers', requireAdmin, async (req, res) => {
+  try {
+    const users = await query(
+      'SELECT id, name, email, phone, created_at, updated_at FROM users ORDER BY created_at DESC'
+    );
+    const orderStats = await query(
+      `SELECT LOWER(customer_email) as email_key,
+              COUNT(*) as order_count,
+              COALESCE(SUM(CASE WHEN status != 'Cancelled' THEN total ELSE 0 END), 0) as total_spent
+       FROM orders
+       WHERE customer_email IS NOT NULL AND customer_email != ''
+       GROUP BY LOWER(customer_email)`
+    );
+    const statsByEmail = {};
+    for (const row of orderStats) {
+      if (row.email_key) {
+        statsByEmail[row.email_key] = {
+          orderCount: Number(row.order_count || 0),
+          totalSpent: Number(row.total_spent || 0),
+        };
+      }
+    }
+    const enriched = users.map((u) => {
+      const key = normalizeEmail(u.email);
+      const st = statsByEmail[key] || { orderCount: 0, totalSpent: 0 };
+      return {
+        ...u,
+        orderCount: st.orderCount,
+        totalSpent: st.totalSpent,
+      };
+    });
+    res.json(enriched);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
 // Serve built React frontend (dist) when running in production (e.g. Hostinger)
 const distDir = path.join(__dirname, '..', 'dist');
 if (fs.existsSync(distDir)) {
@@ -1648,7 +1896,23 @@ if (fs.existsSync(distDir)) {
   });
 }
 
-// Start Express Server
-app.listen(PORT, () => {
-  console.log(`SMOL Jewellery Backend API running on http://localhost:${PORT}`);
+// JSON error middleware
+app.use((err, req, res, _next) => {
+  console.error('Unhandled API error:', err);
+  res.status(err.status || 500).json({ error: err.message || 'Internal server error' });
 });
+
+// Initialize DB schema/seeds before accepting traffic
+async function startServer() {
+  try {
+    await seedDatabaseIfEmpty();
+    app.listen(PORT, () => {
+      console.log(`SMOL Jewellery Backend API running on http://localhost:${PORT}`);
+    });
+  } catch (err) {
+    console.error('Fatal startup error while initializing database:', err);
+    process.exit(1);
+  }
+}
+
+startServer();

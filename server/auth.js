@@ -135,6 +135,31 @@ export function verifySessionToken(token) {
   }
 }
 
+const ADMIN_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+export function signAdminToken(admin) {
+  const payload = {
+    sub: admin.id,
+    email: normalizeEmail(admin.email),
+    role: 'admin',
+    exp: Date.now() + ADMIN_SESSION_TTL_MS,
+  };
+  const encodedPayload = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', getAuthSecret())
+    .update(encodedPayload)
+    .digest('base64url');
+  return `${encodedPayload}.${sig}`;
+}
+
+export function verifyAdminToken(token) {
+  const payload = verifySessionToken(token);
+  if (!payload || payload.role !== 'admin') {
+    return null;
+  }
+  return payload;
+}
+
 export function hashResetCode(code) {
   return crypto.createHash('sha256').update(String(code || '').trim()).digest('hex');
 }

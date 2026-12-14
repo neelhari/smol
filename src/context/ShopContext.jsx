@@ -77,12 +77,11 @@ export function ShopProvider({ children }) {
         }
       };
 
-      const [prodsRes, catsRes, bansRes, setsRes, ordsRes, cpnsRes, revsRes] = await Promise.all([
+      const [prodsRes, catsRes, bansRes, setsRes, cpnsRes, revsRes] = await Promise.all([
         fetchJson('/api/products'),
         fetchJson('/api/categories'),
         fetchJson('/api/banners'),
         fetchJson('/api/settings'),
-        fetchJson('/api/orders'),
         fetchJson('/api/coupons'),
         fetchJson('/api/reviews'),
       ]);
@@ -102,9 +101,6 @@ export function ShopProvider({ children }) {
       }
       if (setsRes && typeof setsRes === 'object') {
         setStoreSettings((prev) => ({ ...prev, ...setsRes }));
-      }
-      if (Array.isArray(ordsRes)) {
-        setOrders(ordsRes);
       }
       if (Array.isArray(cpnsRes)) {
         setCoupons(cpnsRes);

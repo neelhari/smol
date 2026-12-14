@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   LayoutDashboard,
   Image as ImageIcon,
@@ -21,15 +21,18 @@ import {
   MapPin,
   CheckCircle2,
   Truck,
+  Lock,
+  LogOut,
+  MessageSquare,
+  Users,
+  Star,
+  Sparkles,
+  ArrowUpCircle,
 } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 import SmolLogo from '../components/SmolLogo';
-import {
-  PRODUCTS,
-  CATEGORIES,
-  INITIAL_BANNERS,
-  INITIAL_SETTINGS,
-} from '../data/mockData';
+
+const ADMIN_TOKEN_KEY = 'smol_admin_token';
 
 const BANNER_GROUPS = [
   { id: 'all', label: 'All Banners' },
@@ -52,18 +55,38 @@ const BANNER_TYPE_LABELS = {
 export default function AdminView() {
   const { setCurrentView, showToast, refreshData } = useShop();
 
+  const [adminToken, setAdminToken] = useState(() =>
+    typeof window !== 'undefined' ? window.localStorage.getItem(ADMIN_TOKEN_KEY) || '' : ''
+  );
+  const [adminUser, setAdminUser] = useState(null);
+  const [authChecking, setAuthChecking] = useState(Boolean(adminToken));
+  const [loginForm, setLoginForm] = useState({ email: '', password: '' });
+  const [loginLoading, setLoginLoading] = useState(false);
+  const [loginError, setLoginError] = useState('');
+
   const [activeTab, setActiveTab] = useState('dashboard');
   const [bannerFilter, setBannerFilter] = useState('all');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [dbMode, setDbMode] = useState('checking'); // checking | mysql | sqlite | offline
+  const [dbError, setDbError] = useState('');
+  const [loadingData, setLoadingData] = useState(false);
 
-  const [stats, setStats] = useState({ totalOrders: 3, totalRevenue: 5370, totalProducts: 8, lowStockCount: 3 });
-  const [banners, setBanners] = useState(INITIAL_BANNERS);
-  const [products, setProducts] = useState(PRODUCTS);
+  const [stats, setStats] = useState({ totalOrders: 0, totalRevenue: 0, totalProducts: 0, lowStockCount: 0 });
+  const [banners, setBanners] = useState([]);
+  const [products, setProducts] = useState([]);
   const [coupons, setCoupons] = useState([]);
   const [orders, setOrders] = useState([]);
-  const [categories, setCategories] = useState(CATEGORIES);
-  const [settings, setSettings] = useState(INITIAL_SETTINGS);
+  const [categories, setCategories] = useState([]);
+  const [reviews, setReviews] = useState([]);
+  const [customers, setCustomers] = useState([]);
+  const [settings, setSettings] = useState({});
+
+  const [passwordForm, setPasswordForm] = useState({
+    currentPassword: '',
+    newPassword: '',
+    confirmPassword: '',
+  });
+  const [changingPassword, setChangingPassword] = useState(false);
 
   // Modals & Edit states
   const [editingBanner, setEditingBanner] = useState(null);
@@ -98,7 +121,7 @@ export default function AdminView() {
     description: '',
     sizes: '6, 7, 8, 9, 10',
     purity: '18K Yellow Gold Polish / 925 Silver',
-    images: '',
+    images: [],
     isBestseller: true,
     isNew: true,
     stockQuantity: 40,
@@ -133,74 +156,257 @@ export default function AdminView() {
     setAsActive: true,
   });
 
-  const safeFetch = async (url, fallback) => {
-    try {
-      const res = await fetch(url, { cache: 'no-store' });
-      if (!res.ok) return fallback;
-      return await res.json();
-    } catch {
-      return fallback;
+  const clearAdminSession = useCallback((message = '') => {
+    if (typeof window !== 'undefined') {
+      window.localStorage.removeItem(ADMIN_TOKEN_KEY);
     }
-  };
+    setAdminToken('');
+    setAdminUser(null);
+    if (message) setLoginError(message);
+  }, []);
 
-  const fetchShiprocketPickups = async () => {
-    setLoadingPickups(true);
-    try {
-      const res = await fetch('/api/shiprocket/pickups', { cache: 'no-store' });
-      const data = await res.json();
-      if (res.ok && data) {
-        setPickupData({
-          configured: Boolean(data.configured),
-          activePickupLocation: data.activePickupLocation || 'Primary',
-          source: data.source || 'env',
-          envFallback: data.envFallback || 'Primary',
-          locations: Array.isArray(data.locations) ? data.locations : [],
-        });
+  const adminFetch = useCallback(
+    async (url, options = {}, tokenOverride = null) => {
+      const token = tokenOverride ?? adminToken;
+      const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
+      const headers = {
+        ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
+        ...(options.headers || {}),
+      };
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
       }
-    } catch {
-      // Non-blocking fallback
-    } finally {
-      setLoadingPickups(false);
-    }
-  };
 
-  const fetchAllData = async () => {
-    try {
-      const [healthRes, statsRes, bansRes, prodsRes, ordsRes, setsRes, catsRes, cpnsRes] = await Promise.all([
-        safeFetch('/api/health', null),
-        safeFetch('/api/stats', null),
-        safeFetch('/api/banners', null),
-        safeFetch('/api/products', null),
-        safeFetch('/api/orders', null),
-        safeFetch('/api/settings', null),
-        safeFetch('/api/categories', null),
-        safeFetch('/api/coupons', null),
-      ]);
+      const res = await fetch(url, {
+        cache: 'no-store',
+        ...options,
+        headers,
+      });
 
-      const isLive = Boolean(healthRes && healthRes.ok);
-      if (isLive) {
-        setDbMode(healthRes.db || 'sqlite');
-        if (statsRes && statsRes.totalProducts !== undefined) setStats(statsRes);
-        if (Array.isArray(bansRes)) setBanners(bansRes);
-        if (Array.isArray(prodsRes)) setProducts(prodsRes);
-        if (Array.isArray(ordsRes)) setOrders(ordsRes);
-        if (setsRes && typeof setsRes === 'object') setSettings((prev) => ({ ...prev, ...setsRes }));
-        if (Array.isArray(catsRes)) setCategories(catsRes);
-        if (Array.isArray(cpnsRes)) setCoupons(cpnsRes);
-      } else {
+      if (res.status === 401 && !url.includes('/api/admin/login')) {
+        clearAdminSession('Your admin session expired. Please sign in again.');
+      }
+
+      return res;
+    },
+    [adminToken, clearAdminSession]
+  );
+
+  const safeFetch = useCallback(
+    async (url, fallback, tokenOverride = null) => {
+      try {
+        const res = await adminFetch(url, {}, tokenOverride);
+        const data = await res.json().catch(() => null);
+        if (!res.ok) return { ok: false, status: res.status, error: data?.error || 'Request failed', data: fallback };
+        return { ok: true, status: res.status, data };
+      } catch (err) {
+        return { ok: false, status: 0, error: err.message || 'Network error', data: fallback };
+      }
+    },
+    [adminFetch]
+  );
+
+  const fetchShiprocketPickups = useCallback(
+    async (tokenOverride = null) => {
+      setLoadingPickups(true);
+      try {
+        const res = await adminFetch('/api/shiprocket/pickups', {}, tokenOverride);
+        const data = await res.json().catch(() => null);
+        if (res.ok && data) {
+          setPickupData({
+            configured: Boolean(data.configured),
+            activePickupLocation: data.activePickupLocation || 'Primary',
+            source: data.source || 'env',
+            envFallback: data.envFallback || 'Primary',
+            locations: Array.isArray(data.locations) ? data.locations : [],
+          });
+        }
+      } catch {
+        // Non-blocking fallback
+      } finally {
+        setLoadingPickups(false);
+      }
+    },
+    [adminFetch]
+  );
+
+  const fetchAllData = useCallback(
+    async (tokenOverride = null) => {
+      setLoadingData(true);
+      setDbError('');
+      try {
+        const [
+          healthRes,
+          statsRes,
+          bansRes,
+          prodsRes,
+          ordsRes,
+          setsRes,
+          catsRes,
+          cpnsRes,
+          revsRes,
+          custRes,
+        ] = await Promise.all([
+          safeFetch('/api/health', null, tokenOverride),
+          safeFetch('/api/stats', null, tokenOverride),
+          safeFetch('/api/banners', null, tokenOverride),
+          safeFetch('/api/products', null, tokenOverride),
+          safeFetch('/api/orders', null, tokenOverride),
+          safeFetch('/api/settings', null, tokenOverride),
+          safeFetch('/api/categories', null, tokenOverride),
+          safeFetch('/api/coupons', null, tokenOverride),
+          safeFetch('/api/admin/reviews', null, tokenOverride),
+          safeFetch('/api/admin/customers', null, tokenOverride),
+        ]);
+
+        const isLive = Boolean(healthRes.ok && healthRes.data?.ok);
+        if (isLive) {
+          setDbMode(healthRes.data.db || 'sqlite');
+          if (statsRes.ok && statsRes.data?.totalProducts !== undefined) setStats(statsRes.data);
+          if (bansRes.ok && Array.isArray(bansRes.data)) setBanners(bansRes.data);
+          if (prodsRes.ok && Array.isArray(prodsRes.data)) setProducts(prodsRes.data);
+          if (ordsRes.ok && Array.isArray(ordsRes.data)) setOrders(ordsRes.data);
+          if (setsRes.ok && setsRes.data && typeof setsRes.data === 'object') {
+            setSettings(setsRes.data);
+          }
+          if (catsRes.ok && Array.isArray(catsRes.data)) setCategories(catsRes.data);
+          if (cpnsRes.ok && Array.isArray(cpnsRes.data)) setCoupons(cpnsRes.data);
+          if (revsRes.ok && Array.isArray(revsRes.data)) setReviews(revsRes.data);
+          if (custRes.ok && Array.isArray(custRes.data)) setCustomers(custRes.data);
+
+          const failedAdminCall = [statsRes, ordsRes, revsRes, custRes].find((r) => !r.ok && r.status !== 401);
+          if (failedAdminCall) {
+            setDbError(`Partial sync warning: ${failedAdminCall.error}`);
+          }
+        } else {
+          setDbMode('offline');
+          setDbError(healthRes.data?.error || healthRes.error || 'Could not reach live database.');
+        }
+
+        fetchShiprocketPickups(tokenOverride);
+      } catch (err) {
+        console.error('Failed to load admin data:', err);
         setDbMode('offline');
+        setDbError(err.message || 'Failed to sync with backend server');
+      } finally {
+        setLoadingData(false);
       }
-
-      fetchShiprocketPickups();
-    } catch (err) {
-      console.error('Failed to load admin data:', err);
-      setDbMode('offline');
-    }
-  };
+    },
+    [safeFetch, fetchShiprocketPickups]
+  );
 
   useEffect(() => {
-    fetchAllData();
-  }, []);
+    let active = true;
+    const verifySession = async () => {
+      if (!adminToken) {
+        setAuthChecking(false);
+        return;
+      }
+      setAuthChecking(true);
+      try {
+        const res = await fetch('/api/admin/me', {
+          cache: 'no-store',
+          headers: { Authorization: `Bearer ${adminToken}` },
+        });
+        const data = await res.json().catch(() => null);
+        if (!active) return;
+        if (res.ok && data?.admin) {
+          setAdminUser(data.admin);
+          setAuthChecking(false);
+          await fetchAllData(adminToken);
+        } else {
+          clearAdminSession();
+          setAuthChecking(false);
+        }
+      } catch {
+        if (!active) return;
+        setAuthChecking(false);
+      }
+    };
+    verifySession();
+    return () => {
+      active = false;
+    };
+  }, [adminToken, clearAdminSession, fetchAllData]);
+
+  const handleAdminLogin = async (e) => {
+    e.preventDefault();
+    setLoginError('');
+    setLoginLoading(true);
+    try {
+      const res = await fetch('/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(loginForm),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.token) {
+        setLoginError(data.error || 'Invalid admin email or password');
+        return;
+      }
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem(ADMIN_TOKEN_KEY, data.token);
+      }
+      setAdminToken(data.token);
+      setAdminUser(data.admin);
+      setLoginForm({ email: '', password: '' });
+      showToast('Signed in to SMOL Admin');
+    } catch {
+      setLoginError('Unable to reach authentication server');
+    } finally {
+      setLoginLoading(false);
+    }
+  };
+
+  const handleAdminLogout = () => {
+    clearAdminSession('');
+    showToast('Signed out of Admin');
+  };
+
+  const handleChangeAdminPassword = async (e) => {
+    e.preventDefault();
+    if (passwordForm.newPassword.length < 8) {
+      showToast('New password must be at least 8 characters');
+      return;
+    }
+    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+      showToast('New passwords do not match');
+      return;
+    }
+    setChangingPassword(true);
+    try {
+      const res = await adminFetch('/api/admin/password', {
+        method: 'PUT',
+        body: JSON.stringify({
+          currentPassword: passwordForm.currentPassword,
+          newPassword: passwordForm.newPassword,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Failed to update password');
+      setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+      showToast('Admin password updated successfully!');
+    } catch (err) {
+      showToast(err.message || 'Could not update password');
+    } finally {
+      setChangingPassword(false);
+    }
+  };
+
+  // Shared single-file uploader returning media URL
+  const uploadFileToServer = async (file) => {
+    const formData = new FormData();
+    formData.append('image', file);
+    const res = await adminFetch('/api/upload', {
+      method: 'POST',
+      body: formData,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      throw new Error(data.error || 'Upload failed');
+    }
+    return data.url;
+  };
 
   // File Upload Helper (Images & Videos)
   const handleFileUpload = async (e, onUrlReady) => {
@@ -208,48 +414,63 @@ export default function AdminView() {
     if (!file) return;
 
     setUploadingImage(true);
-    const formData = new FormData();
-    formData.append('image', file);
-
     try {
-      const res = await fetch('/api/upload', { method: 'POST', body: formData });
-      const data = await res.json();
-      if (res.ok && data.success) {
-        onUrlReady(data.url);
-        showToast('File uploaded! Click Save to apply.');
-      } else {
-        showToast(data.error || 'Upload failed');
-      }
-    } catch {
-      showToast('Error uploading file');
+      const url = await uploadFileToServer(file);
+      onUrlReady(url);
+      showToast('Media uploaded to database! Click Save to apply.');
+    } catch (err) {
+      showToast(err.message || 'Error uploading file');
     } finally {
       setUploadingImage(false);
+      e.target.value = '';
+    }
+  };
+
+  // Multi-image uploader helper for Products
+  const handleProductImagesUpload = async (e, existingImages, onImagesReady) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+
+    setUploadingImage(true);
+    try {
+      const uploadedUrls = [];
+      for (const file of files) {
+        const url = await uploadFileToServer(file);
+        uploadedUrls.push(url);
+      }
+      const base = Array.isArray(existingImages) ? existingImages : [];
+      onImagesReady([...base, ...uploadedUrls]);
+      showToast(`${uploadedUrls.length} image(s) uploaded! Remember to Save.`);
+    } catch (err) {
+      showToast(err.message || 'Error uploading image');
+    } finally {
+      setUploadingImage(false);
+      e.target.value = '';
     }
   };
 
   // Banner CRUD
   const handleSaveBanner = async (banner) => {
     try {
-      const res = await fetch(`/api/banners/${banner.id}`, {
+      const res = await adminFetch(`/api/banners/${banner.id}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(banner),
       });
-      if (!res.ok) throw new Error('Save failed');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Save failed');
       showToast('Banner saved to database!');
       setEditingBanner(null);
       await fetchAllData();
       await refreshData();
-    } catch {
-      showToast('Error saving banner');
+    } catch (err) {
+      showToast(err.message || 'Error saving banner');
     }
   };
 
   const handleAddHeroBanner = async () => {
     try {
-      const res = await fetch('/api/banners', {
+      const res = await adminFetch('/api/banners', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           type: 'hero',
           title: 'New Luxury Collection',
@@ -262,57 +483,57 @@ export default function AdminView() {
           is_active: 1,
         }),
       });
-      if (!res.ok) throw new Error('Create failed');
-      const created = await res.json();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Create failed');
       showToast('Hero slide added! Edit details below.');
       await fetchAllData();
       await refreshData();
-      setEditingBanner(created);
-    } catch {
-      showToast('Error creating banner');
+      setEditingBanner(data);
+    } catch (err) {
+      showToast(err.message || 'Error creating banner');
     }
   };
 
   const handleDeleteBanner = async (id) => {
     if (!window.confirm('Delete this banner slide?')) return;
     try {
-      const res = await fetch(`/api/banners/${id}`, { method: 'DELETE' });
-      if (!res.ok) throw new Error('Delete failed');
+      const res = await adminFetch(`/api/banners/${id}`, { method: 'DELETE' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Delete failed');
       showToast('Banner deleted');
       await fetchAllData();
       await refreshData();
-    } catch {
-      showToast('Error deleting banner');
+    } catch (err) {
+      showToast(err.message || 'Error deleting banner');
     }
   };
 
   // Category CRUD
   const handleSaveCategory = async (cat) => {
     try {
-      const res = await fetch(`/api/categories/${cat.id}`, {
+      const res = await adminFetch(`/api/categories/${cat.id}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(cat),
       });
-      if (!res.ok) throw new Error('Save failed');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Save failed');
       showToast('Category updated in database!');
       setEditingCategory(null);
       await fetchAllData();
       await refreshData();
-    } catch {
-      showToast('Error updating category');
+    } catch (err) {
+      showToast(err.message || 'Error updating category');
     }
   };
 
   const handleCreateCategory = async (e) => {
     e.preventDefault();
     try {
-      const res = await fetch('/api/categories', {
+      const res = await adminFetch('/api/categories', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(newCategoryForm),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Create failed');
       showToast(`Category "${data.name}" created!`);
       setNewCategoryForm({ name: '', tagline: '', description: '', image: '/assets/cat-rings.jpg' });
@@ -327,13 +548,14 @@ export default function AdminView() {
   const handleDeleteCategory = async (id) => {
     if (!window.confirm('Delete this category?')) return;
     try {
-      const res = await fetch(`/api/categories/${id}`, { method: 'DELETE' });
-      if (!res.ok) throw new Error('Delete failed');
+      const res = await adminFetch(`/api/categories/${id}`, { method: 'DELETE' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Delete failed');
       showToast('Category deleted');
       await fetchAllData();
       await refreshData();
-    } catch {
-      showToast('Error deleting category');
+    } catch (err) {
+      showToast(err.message || 'Error deleting category');
     }
   };
 
@@ -349,29 +571,31 @@ export default function AdminView() {
           : Array.isArray(product.sizes)
           ? product.sizes
           : [];
+      const cleanImages = Array.isArray(product.images) ? product.images.filter(Boolean) : [];
 
-      const res = await fetch(`/api/products/${product.id}`, {
+      const res = await adminFetch(`/api/products/${product.id}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...product,
           price,
           originalPrice: orig,
           discountPercent,
           sizes: sizesArr,
+          images: cleanImages,
           weightKg: parseFloat(product.weightKg ?? product.weight_kg ?? 0.15),
           lengthCm: parseFloat(product.lengthCm ?? product.length_cm ?? 12),
           breadthCm: parseFloat(product.breadthCm ?? product.breadth_cm ?? 10),
           heightCm: parseFloat(product.heightCm ?? product.height_cm ?? 5),
         }),
       });
-      if (!res.ok) throw new Error('Save failed');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Save failed');
       showToast('Product updated in database!');
       setEditingProduct(null);
       await fetchAllData();
       await refreshData();
-    } catch {
-      showToast('Error updating product');
+    } catch (err) {
+      showToast(err.message || 'Error updating product');
     }
   };
 
@@ -379,9 +603,8 @@ export default function AdminView() {
   const handleCreateCoupon = async (e) => {
     e.preventDefault();
     try {
-      const res = await fetch('/api/coupons', {
+      const res = await adminFetch('/api/coupons', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...newCouponForm,
           code: newCouponForm.code.trim().toUpperCase(),
@@ -389,7 +612,7 @@ export default function AdminView() {
           min_order: parseFloat(newCouponForm.min_order || 0),
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Create failed');
       showToast(`Coupon ${data.code} created!`);
       setNewCouponForm({ code: '', discount_type: 'flat', discount_value: '', min_order: '0', is_active: 1 });
@@ -402,31 +625,32 @@ export default function AdminView() {
 
   const handleSaveCoupon = async (coupon) => {
     try {
-      const res = await fetch(`/api/coupons/${coupon.id}`, {
+      const res = await adminFetch(`/api/coupons/${coupon.id}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(coupon),
       });
-      if (!res.ok) throw new Error('Update failed');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Update failed');
       showToast('Coupon updated!');
       setEditingCoupon(null);
       await fetchAllData();
       await refreshData();
-    } catch {
-      showToast('Error updating coupon');
+    } catch (err) {
+      showToast(err.message || 'Error updating coupon');
     }
   };
 
   const handleDeleteCoupon = async (id) => {
     if (!window.confirm('Delete this coupon?')) return;
     try {
-      const res = await fetch(`/api/coupons/${id}`, { method: 'DELETE' });
-      if (!res.ok) throw new Error('Delete failed');
+      const res = await adminFetch(`/api/coupons/${id}`, { method: 'DELETE' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Delete failed');
       showToast('Coupon deleted');
       await fetchAllData();
       await refreshData();
-    } catch {
-      showToast('Error deleting coupon');
+    } catch (err) {
+      showToast(err.message || 'Error deleting coupon');
     }
   };
 
@@ -434,12 +658,11 @@ export default function AdminView() {
   const handleSetActivePickup = async (pickupLocation) => {
     setSavingPickup(true);
     try {
-      const res = await fetch('/api/shiprocket/pickups/active', {
+      const res = await adminFetch('/api/shiprocket/pickups/active', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ pickup_location: pickupLocation }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Failed to update pickup location');
       showToast(`Active Shiprocket pickup set to "${pickupLocation}"`);
       await fetchShiprocketPickups();
@@ -454,12 +677,11 @@ export default function AdminView() {
     e.preventDefault();
     setSavingPickup(true);
     try {
-      const res = await fetch('/api/shiprocket/pickups', {
+      const res = await adminFetch('/api/shiprocket/pickups', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(newPickupForm),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Failed to add pickup address');
       showToast(`Pickup address "${newPickupForm.pickup_location}" added to Shiprocket!`);
       setNewPickupForm({
@@ -493,13 +715,15 @@ export default function AdminView() {
       const sizesArr = newProductForm.sizes
         ? newProductForm.sizes.split(',').map((s) => s.trim()).filter(Boolean)
         : [];
-      const imagesArr = newProductForm.images
-        ? [newProductForm.images]
-        : ['/assets/products/classic-solitaire.jpg'];
+      const imagesArr =
+        Array.isArray(newProductForm.images) && newProductForm.images.length > 0
+          ? newProductForm.images
+          : typeof newProductForm.images === 'string' && newProductForm.images
+          ? [newProductForm.images]
+          : ['/assets/products/classic-solitaire.jpg'];
 
-      const res = await fetch('/api/products', {
+      const res = await adminFetch('/api/products', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...newProductForm,
           price,
@@ -509,7 +733,8 @@ export default function AdminView() {
           images: imagesArr,
         }),
       });
-      if (!res.ok) throw new Error('Create failed');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Create failed');
       showToast('New product added to database!');
       setIsNewProductModalOpen(false);
       setNewProductForm({
@@ -522,7 +747,7 @@ export default function AdminView() {
         description: '',
         sizes: '6, 7, 8, 9, 10',
         purity: '18K Yellow Gold Polish / 925 Silver',
-        images: '',
+        images: [],
         isBestseller: true,
         isNew: true,
         stockQuantity: 40,
@@ -533,38 +758,71 @@ export default function AdminView() {
       });
       await fetchAllData();
       await refreshData();
-    } catch {
-      showToast('Error adding product');
+    } catch (err) {
+      showToast(err.message || 'Error adding product');
     }
   };
 
   const handleDeleteProduct = async (id) => {
     if (!window.confirm('Are you sure you want to delete this jewellery product?')) return;
     try {
-      const res = await fetch(`/api/products/${id}`, { method: 'DELETE' });
-      if (!res.ok) throw new Error('Delete failed');
+      const res = await adminFetch(`/api/products/${id}`, { method: 'DELETE' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Delete failed');
       showToast('Product removed');
       await fetchAllData();
       await refreshData();
-    } catch {
-      showToast('Error deleting product');
+    } catch (err) {
+      showToast(err.message || 'Error deleting product');
     }
   };
 
   // Order Status
   const handleUpdateOrderStatus = async (orderId, newStatus) => {
     try {
-      const res = await fetch(`/api/orders/${orderId}/status`, {
+      const res = await adminFetch(`/api/orders/${orderId}/status`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: newStatus }),
       });
-      if (!res.ok) throw new Error('Update failed');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Update failed');
       showToast(`Order #${orderId} updated to ${newStatus}`);
       await fetchAllData();
       await refreshData();
-    } catch {
-      showToast('Error updating order status');
+    } catch (err) {
+      showToast(err.message || 'Error updating order status');
+    }
+  };
+
+  // Reviews Moderation
+  const handleToggleReviewApproval = async (review) => {
+    const nextApproved = Number(review.is_approved) === 1 ? 0 : 1;
+    try {
+      const res = await adminFetch(`/api/admin/reviews/${review.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ is_approved: nextApproved }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Update failed');
+      showToast(nextApproved ? 'Review published to store' : 'Review hidden from store');
+      await fetchAllData();
+      await refreshData();
+    } catch (err) {
+      showToast(err.message || 'Error moderating review');
+    }
+  };
+
+  const handleDeleteReview = async (id) => {
+    if (!window.confirm('Permanently delete this customer review?')) return;
+    try {
+      const res = await adminFetch(`/api/admin/reviews/${id}`, { method: 'DELETE' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Delete failed');
+      showToast('Review deleted');
+      await fetchAllData();
+      await refreshData();
+    } catch (err) {
+      showToast(err.message || 'Error deleting review');
     }
   };
 
@@ -572,17 +830,17 @@ export default function AdminView() {
   const handleSaveSettings = async (e) => {
     if (e) e.preventDefault();
     try {
-      const res = await fetch('/api/settings', {
+      const res = await adminFetch('/api/settings', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(settings),
       });
-      if (!res.ok) throw new Error('Save failed');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Save failed');
       showToast('Changes saved & synced to live website!');
       await fetchAllData();
       await refreshData();
-    } catch {
-      showToast('Error saving settings');
+    } catch (err) {
+      showToast(err.message || 'Error saving settings');
     }
   };
 
@@ -594,6 +852,8 @@ export default function AdminView() {
     { id: 'products', label: 'Products & Stock', icon: Package, count: products.length },
     { id: 'coupons', label: 'Coupons', icon: Tag, count: coupons.length },
     { id: 'orders', label: 'Orders', icon: ShoppingBag, count: orders.length },
+    { id: 'reviews', label: 'Reviews', icon: MessageSquare, count: reviews.length },
+    { id: 'customers', label: 'Customers', icon: Users, count: customers.length },
     { id: 'settings', label: 'Store Rules', icon: Settings },
   ];
 
@@ -606,8 +866,90 @@ export default function AdminView() {
   const inputClass =
     'w-full bg-butter/35 border border-warm-cream rounded-xl p-2.5 text-xs text-stone-charcoal outline-none focus:border-burgundy focus:bg-white transition';
 
+  if (authChecking) {
+    return (
+      <div className="min-h-screen bg-[#FAF9F7] flex items-center justify-center p-6">
+        <div className="bg-white border border-warm-cream rounded-3xl p-8 text-center shadow-soft space-y-3 max-w-sm w-full">
+          <SmolLogo size="md" className="mx-auto" />
+          <p className="text-xs text-rustic">Verifying admin session...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!adminToken || !adminUser) {
+    return (
+      <div className="min-h-screen bg-[#FAF9F7] flex items-center justify-center p-4 sm:p-6">
+        <div className="w-full max-w-md bg-white rounded-3xl border border-warm-cream p-6 sm:p-8 shadow-soft space-y-6">
+          <div className="text-center space-y-2">
+            <div className="flex justify-center">
+              <SmolLogo size="md" onClick={() => setCurrentView('home')} />
+            </div>
+            <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest bg-burgundy/10 text-burgundy px-3 py-1 rounded-full">
+              <Lock className="w-3 h-3" />
+              Secure Admin Access
+            </span>
+            <h1 className="font-serif text-2xl text-stone-charcoal pt-1">Store Owner Sign In</h1>
+            <p className="text-xs text-rustic">
+              Sign in to manage banners, products, orders, reviews, and live Hostinger settings.
+            </p>
+          </div>
+
+          {loginError && (
+            <div className="p-3 rounded-2xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{loginError}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleAdminLogin} className="space-y-4 text-xs">
+            <div>
+              <label className="font-bold text-stone-charcoal block mb-1">Admin Email</label>
+              <input
+                type="email"
+                required
+                autoComplete="email"
+                placeholder="Enter admin email"
+                value={loginForm.email}
+                onChange={(e) => setLoginForm({ ...loginForm, email: e.target.value })}
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label className="font-bold text-stone-charcoal block mb-1">Password</label>
+              <input
+                type="password"
+                required
+                autoComplete="current-password"
+                placeholder="Enter admin password"
+                value={loginForm.password}
+                onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })}
+                className={inputClass}
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={loginLoading}
+              className="w-full py-3 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-bold text-xs shadow-md transition disabled:opacity-60"
+            >
+              {loginLoading ? 'Signing in...' : 'Sign In to Admin Panel'}
+            </button>
+          </form>
+
+          <button
+            type="button"
+            onClick={() => setCurrentView('home')}
+            className="w-full py-2.5 rounded-full border border-warm-cream text-xs font-semibold text-rustic hover:bg-butter transition"
+          >
+            Back to Storefront
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-[#FBF8F4] text-stone-charcoal font-sans flex">
+    <div className="min-h-screen bg-[#FAF9F7] text-stone-charcoal font-sans flex">
       {/* LEFT SIDEBAR (Desktop Fixed + Mobile Drawer) */}
       <aside
         className={`fixed inset-y-0 left-0 z-50 w-64 bg-white border-r border-warm-cream flex flex-col justify-between transition-transform duration-200 lg:static lg:translate-x-0 ${
@@ -686,15 +1028,19 @@ export default function AdminView() {
 
         {/* Bottom Sidebar Actions */}
         <div className="p-4 border-t border-warm-cream space-y-2">
+          <div className="px-2 py-1 text-[11px] text-rustic truncate">
+            Signed in as <strong className="text-stone-charcoal">{adminUser.email}</strong>
+          </div>
           <button
             onClick={() => {
               fetchAllData();
               showToast('Synced with database');
             }}
-            className="w-full py-2 px-3 rounded-xl border border-warm-cream text-xs font-semibold text-rustic hover:bg-butter/60 flex items-center justify-center gap-1.5 transition"
+            disabled={loadingData}
+            className="w-full py-2 px-3 rounded-xl border border-warm-cream text-xs font-semibold text-rustic hover:bg-butter/60 flex items-center justify-center gap-1.5 transition disabled:opacity-60"
           >
-            <RefreshCw className="w-3.5 h-3.5" />
-            <span>Sync Database</span>
+            <RefreshCw className={`w-3.5 h-3.5 ${loadingData ? 'animate-spin' : ''}`} />
+            <span>{loadingData ? 'Syncing...' : 'Sync Database'}</span>
           </button>
           <button
             onClick={() => setCurrentView('home')}
@@ -702,6 +1048,13 @@ export default function AdminView() {
           >
             <ExternalLink className="w-3.5 h-3.5 text-burgundy" />
             <span>View Live Store</span>
+          </button>
+          <button
+            onClick={handleAdminLogout}
+            className="w-full py-2 px-3 rounded-xl border border-red-200 text-red-700 hover:bg-red-50 text-xs font-semibold flex items-center justify-center gap-1.5 transition"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Sign Out</span>
           </button>
         </div>
       </aside>
@@ -739,6 +1092,25 @@ export default function AdminView() {
         </header>
 
         <main className="flex-1 p-4 sm:p-8 max-w-6xl w-full mx-auto pb-24">
+          {(dbMode === 'offline' || dbError) && (
+            <div className="mb-6 p-4 rounded-2xl bg-red-50 border border-red-200 text-xs text-red-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-bold">Database Connection Notice</p>
+                  <p>{dbError || 'Server health check reported offline. Live edits may not sync.'}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => fetchAllData()}
+                className="px-4 py-1.5 rounded-full bg-red-700 text-white font-bold text-[11px] hover:bg-red-800 shrink-0 self-start sm:self-center"
+              >
+                Retry Sync
+              </button>
+            </div>
+          )}
+
           {/* ============================================================== */}
           {/* 1. DASHBOARD */}
           {/* ============================================================== */}
@@ -1053,25 +1425,14 @@ export default function AdminView() {
                 <h3 className="font-serif text-lg text-stone-charcoal border-b border-warm-cream pb-2">
                   Footer Branding &amp; Quote
                 </h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-[11px] font-semibold text-rustic block mb-1">Top Label (e.g. Est. 2026)</label>
-                    <input
-                      type="text"
-                      value={settings.footer_est || ''}
-                      onChange={(e) => setSettings({ ...settings, footer_est: e.target.value })}
-                      className={inputClass}
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[11px] font-semibold text-rustic block mb-1">Copyright Text</label>
-                    <input
-                      type="text"
-                      value={settings.footer_copyright || ''}
-                      onChange={(e) => setSettings({ ...settings, footer_copyright: e.target.value })}
-                      className={inputClass}
-                    />
-                  </div>
+                <div>
+                  <label className="text-[11px] font-semibold text-rustic block mb-1">Copyright Text</label>
+                  <input
+                    type="text"
+                    value={settings.footer_copyright || ''}
+                    onChange={(e) => setSettings({ ...settings, footer_copyright: e.target.value })}
+                    className={inputClass}
+                  />
                 </div>
                 <div>
                   <label className="text-[11px] font-semibold text-rustic block mb-1">Editorial Quote</label>
@@ -1624,7 +1985,155 @@ export default function AdminView() {
           )}
 
           {/* ============================================================== */}
-          {/* 8. STORE RULES & SUPPORT + SHIPROCKET PICKUP MANAGER */}
+          {/* 8. CUSTOMER REVIEWS MODERATION */}
+          {/* ============================================================== */}
+          {activeTab === 'reviews' && (
+            <div className="space-y-6">
+              <div>
+                <h1 className="font-serif text-2xl sm:text-3xl font-normal text-stone-charcoal">
+                  Customer Reviews Moderation
+                </h1>
+                <p className="text-xs text-rustic">
+                  Publish, hide, or remove customer reviews displayed on the live storefront.
+                </p>
+              </div>
+
+              {reviews.length === 0 ? (
+                <div className="bg-white rounded-3xl p-8 border border-warm-cream text-center text-xs text-rustic">
+                  No customer reviews found in the database yet.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {reviews.map((rev) => {
+                    const isApproved = Number(rev.is_approved) === 1;
+                    return (
+                      <div
+                        key={rev.id}
+                        className="bg-white rounded-3xl p-5 border border-warm-cream/80 shadow-soft flex flex-col justify-between gap-4"
+                      >
+                        <div className="space-y-2">
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <h3 className="font-bold text-sm text-stone-charcoal">
+                                {rev.customer_name}
+                                {rev.location ? ` · ${rev.location}` : ''}
+                              </h3>
+                              <p className="text-[11px] text-rustic">
+                                {rev.customer_email || 'Curated / Seeded'} • {rev.created_at?.slice(0, 10)}
+                              </p>
+                            </div>
+                            <span
+                              className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
+                                isApproved
+                                  ? 'bg-green-50 text-green-700 border border-green-200'
+                                  : 'bg-amber-50 text-amber-700 border border-amber-200'
+                              }`}
+                            >
+                              {isApproved ? 'Published' : 'Hidden'}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-0.5 text-amber-500">
+                            {Array.from({ length: 5 }).map((_, i) => (
+                              <Star
+                                key={i}
+                                className={`w-3.5 h-3.5 ${
+                                  i < Number(rev.rating || 5) ? 'fill-amber-400 text-amber-500' : 'text-warm-cream'
+                                }`}
+                              />
+                            ))}
+                          </div>
+
+                          {rev.title && (
+                            <p className="text-xs font-bold text-stone-charcoal">{rev.title}</p>
+                          )}
+                          <p className="text-xs text-rustic leading-relaxed">{rev.comment}</p>
+                        </div>
+
+                        <div className="flex items-center gap-2 pt-2 border-t border-warm-cream/60">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleReviewApproval(rev)}
+                            className={`flex-1 py-2 rounded-full text-xs font-bold border transition ${
+                              isApproved
+                                ? 'border-amber-200 text-amber-800 hover:bg-amber-50'
+                                : 'border-green-200 text-green-800 hover:bg-green-50'
+                            }`}
+                          >
+                            {isApproved ? 'Hide Review' : 'Approve & Publish'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteReview(rev.id)}
+                            className="p-2 rounded-full border border-red-200 text-red-600 hover:bg-red-50 transition"
+                            title="Delete review"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ============================================================== */}
+          {/* 9. REGISTERED CUSTOMERS DIRECTORY */}
+          {/* ============================================================== */}
+          {activeTab === 'customers' && (
+            <div className="space-y-6">
+              <div>
+                <h1 className="font-serif text-2xl sm:text-3xl font-normal text-stone-charcoal">
+                  Registered Customers
+                </h1>
+                <p className="text-xs text-rustic">
+                  Live customer accounts synced from the database alongside order history totals.
+                </p>
+              </div>
+
+              {customers.length === 0 ? (
+                <div className="bg-white rounded-3xl p-8 border border-warm-cream text-center text-xs text-rustic">
+                  No registered customer accounts yet.
+                </div>
+              ) : (
+                <div className="bg-white rounded-3xl border border-warm-cream/80 shadow-soft overflow-hidden">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-butter/40 text-rustic uppercase text-[10px] tracking-wider border-b border-warm-cream">
+                        <tr>
+                          <th className="py-3.5 px-4 font-bold">Customer</th>
+                          <th className="py-3.5 px-4 font-bold">Email</th>
+                          <th className="py-3.5 px-4 font-bold">Phone</th>
+                          <th className="py-3.5 px-4 font-bold">Joined</th>
+                          <th className="py-3.5 px-4 font-bold text-right">Orders</th>
+                          <th className="py-3.5 px-4 font-bold text-right">Total Spent</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-warm-cream/60">
+                        {customers.map((c) => (
+                          <tr key={c.id} className="hover:bg-butter/20">
+                            <td className="py-3 px-4 font-bold text-stone-charcoal">{c.name || '—'}</td>
+                            <td className="py-3 px-4 text-rustic">{c.email}</td>
+                            <td className="py-3 px-4 text-rustic">{c.phone || 'Not provided'}</td>
+                            <td className="py-3 px-4 text-rustic">{c.created_at?.slice(0, 10) || '—'}</td>
+                            <td className="py-3 px-4 text-right font-semibold">{c.orderCount || 0}</td>
+                            <td className="py-3 px-4 text-right font-serif font-bold text-stone-charcoal">
+                              ₹{Number(c.totalSpent || 0).toLocaleString('en-IN')}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ============================================================== */}
+          {/* 10. STORE RULES, SPLASH & SUPPORT + SHIPROCKET PICKUP MANAGER */}
           {/* ============================================================== */}
           {activeTab === 'settings' && (
             <div className="space-y-6 max-w-3xl">
@@ -1676,6 +2185,41 @@ export default function AdminView() {
                       className={inputClass}
                     />
                   </div>
+
+                  {/* Intro Splash Screen Settings */}
+                  <div className="p-4 rounded-2xl bg-butter/30 border border-warm-cream space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-stone-charcoal flex items-center gap-1.5">
+                        <Sparkles className="w-4 h-4 text-burgundy" />
+                        <span>Storefront Intro Splash Screen</span>
+                      </span>
+                      <label className="flex items-center gap-2 cursor-pointer font-semibold text-burgundy">
+                        <input
+                          type="checkbox"
+                          checked={String(settings.splash_enabled ?? 'true') !== 'false'}
+                          onChange={(e) =>
+                            setSettings({ ...settings, splash_enabled: e.target.checked ? 'true' : 'false' })
+                          }
+                        />
+                        <span>{String(settings.splash_enabled ?? 'true') !== 'false' ? 'Enabled' : 'Disabled'}</span>
+                      </label>
+                    </div>
+                    <div>
+                      <label className="font-semibold text-rustic block mb-1">
+                        Splash Duration (milliseconds, e.g. 2600)
+                      </label>
+                      <input
+                        type="number"
+                        min="500"
+                        max="10000"
+                        step="100"
+                        value={settings.splash_duration || '2600'}
+                        onChange={(e) => setSettings({ ...settings, splash_duration: e.target.value })}
+                        className={inputClass}
+                      />
+                    </div>
+                  </div>
+
                   <button
                     type="submit"
                     className="w-full py-3 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-bold text-xs shadow-md transition"
@@ -1934,6 +2478,63 @@ export default function AdminView() {
                 <p className="text-[11px] text-rustic/85 border-t border-warm-cream/60 pt-3">
                   Note: Shiprocket allows adding new pickup locations via API, while modifying existing ones in-place is only possible inside the Shiprocket dashboard. To switch locations here, add a new address with a fresh nickname and click <strong>Set as Active</strong>.
                 </p>
+              </div>
+
+              {/* Admin Password Security Card */}
+              <div className="bg-white rounded-3xl p-6 sm:p-8 border border-warm-cream/80 shadow-soft space-y-5">
+                <div>
+                  <h2 className="font-serif text-xl sm:text-2xl font-normal text-stone-charcoal flex items-center gap-2">
+                    <Lock className="w-5 h-5 text-burgundy" />
+                    <span>Admin Account &amp; Password</span>
+                  </h2>
+                  <p className="text-xs text-rustic mt-1">
+                    Signed in as <strong>{adminUser.email}</strong>. Update your admin password in the database at any time.
+                  </p>
+                </div>
+
+                <form onSubmit={handleChangeAdminPassword} className="space-y-3 text-xs">
+                  <div>
+                    <label className="font-bold text-stone-charcoal block mb-1">Current Password</label>
+                    <input
+                      type="password"
+                      required
+                      value={passwordForm.currentPassword}
+                      onChange={(e) => setPasswordForm({ ...passwordForm, currentPassword: e.target.value })}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="font-bold text-stone-charcoal block mb-1">New Password (min 8 chars)</label>
+                      <input
+                        type="password"
+                        required
+                        minLength={8}
+                        value={passwordForm.newPassword}
+                        onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })}
+                        className={inputClass}
+                      />
+                    </div>
+                    <div>
+                      <label className="font-bold text-stone-charcoal block mb-1">Confirm New Password</label>
+                      <input
+                        type="password"
+                        required
+                        minLength={8}
+                        value={passwordForm.confirmPassword}
+                        onChange={(e) => setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })}
+                        className={inputClass}
+                      />
+                    </div>
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={changingPassword}
+                    className="px-6 py-2.5 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-bold text-xs shadow-sm transition disabled:opacity-60"
+                  >
+                    {changingPassword ? 'Updating...' : 'Update Admin Password'}
+                  </button>
+                </form>
               </div>
             </div>
           )}
@@ -2489,27 +3090,70 @@ export default function AdminView() {
               </div>
 
               <div>
-                <label className="font-bold text-stone-charcoal block mb-1">Upload New Product Image</label>
+                <label className="font-bold text-stone-charcoal block mb-1">
+                  Product Photos ({Array.isArray(editingProduct.images) ? editingProduct.images.length : 0})
+                </label>
                 <label className="cursor-pointer w-full py-2.5 bg-butter hover:bg-warm-cream border border-dashed border-burgundy/40 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition">
                   <Upload className="w-4 h-4 text-burgundy" />
-                  <span>{uploadingImage ? 'Uploading...' : 'Choose Image File to Upload'}</span>
+                  <span>{uploadingImage ? 'Uploading...' : 'Upload Image File(s)'}</span>
                   <input
                     type="file"
                     accept="image/*"
+                    multiple
                     className="hidden"
                     onChange={(e) =>
-                      handleFileUpload(e, (url) => {
-                        const nextImages = Array.isArray(editingProduct.images)
-                          ? [url, ...editingProduct.images]
-                          : [url];
-                        setEditingProduct({ ...editingProduct, images: nextImages });
-                      })
+                      handleProductImagesUpload(e, editingProduct.images, (nextImages) =>
+                        setEditingProduct({ ...editingProduct, images: nextImages })
+                      )
                     }
                   />
                 </label>
-                {editingProduct.images?.[0] && (
-                  <div className="mt-2 w-20 h-20 rounded-xl overflow-hidden border border-warm-cream">
-                    <img src={editingProduct.images[0]} alt="" className="w-full h-full object-cover" />
+                {Array.isArray(editingProduct.images) && editingProduct.images.length > 0 && (
+                  <div className="mt-2.5 grid grid-cols-4 gap-2">
+                    {editingProduct.images.map((imgUrl, idx) => (
+                      <div
+                        key={`${imgUrl}-${idx}`}
+                        className={`relative group rounded-xl overflow-hidden border ${
+                          idx === 0 ? 'border-burgundy ring-1 ring-burgundy' : 'border-warm-cream'
+                        }`}
+                      >
+                        <img src={imgUrl} alt="" className="w-full h-16 object-cover" />
+                        {idx === 0 && (
+                          <span className="absolute bottom-1 left-1 bg-burgundy text-white text-[9px] font-bold px-1.5 py-0.2 rounded-full">
+                            Main
+                          </span>
+                        )}
+                        <div className="absolute top-1 right-1 flex gap-1">
+                          {idx > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const reordered = [
+                                  imgUrl,
+                                  ...editingProduct.images.filter((_, i) => i !== idx),
+                                ];
+                                setEditingProduct({ ...editingProduct, images: reordered });
+                              }}
+                              className="p-0.5 rounded-full bg-white/90 text-burgundy shadow-xs"
+                              title="Make primary image"
+                            >
+                              <ArrowUpCircle className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const filtered = editingProduct.images.filter((_, i) => i !== idx);
+                              setEditingProduct({ ...editingProduct, images: filtered });
+                            }}
+                            className="p-0.5 rounded-full bg-white/90 text-red-600 shadow-xs"
+                            title="Remove photo"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>
@@ -2621,22 +3265,70 @@ export default function AdminView() {
               </div>
 
               <div>
-                <label className="font-bold text-stone-charcoal block mb-1">Product Photo</label>
+                <label className="font-bold text-stone-charcoal block mb-1">
+                  Product Photos ({Array.isArray(newProductForm.images) ? newProductForm.images.length : 0})
+                </label>
                 <label className="cursor-pointer w-full py-2.5 bg-butter hover:bg-warm-cream border border-dashed border-burgundy/40 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition">
                   <Upload className="w-4 h-4 text-burgundy" />
-                  <span>{uploadingImage ? 'Uploading...' : 'Upload Photo from Device'}</span>
+                  <span>{uploadingImage ? 'Uploading...' : 'Upload Photo(s) from Device'}</span>
                   <input
                     type="file"
                     accept="image/*"
+                    multiple
                     className="hidden"
                     onChange={(e) =>
-                      handleFileUpload(e, (url) => setNewProductForm({ ...newProductForm, images: url }))
+                      handleProductImagesUpload(e, newProductForm.images, (nextImages) =>
+                        setNewProductForm({ ...newProductForm, images: nextImages })
+                      )
                     }
                   />
                 </label>
-                {newProductForm.images && (
-                  <div className="mt-2 w-16 h-16 rounded-xl overflow-hidden border border-warm-cream">
-                    <img src={newProductForm.images} alt="" className="w-full h-full object-cover" />
+                {Array.isArray(newProductForm.images) && newProductForm.images.length > 0 && (
+                  <div className="mt-2.5 grid grid-cols-4 gap-2">
+                    {newProductForm.images.map((imgUrl, idx) => (
+                      <div
+                        key={`${imgUrl}-${idx}`}
+                        className={`relative rounded-xl overflow-hidden border ${
+                          idx === 0 ? 'border-burgundy ring-1 ring-burgundy' : 'border-warm-cream'
+                        }`}
+                      >
+                        <img src={imgUrl} alt="" className="w-full h-16 object-cover" />
+                        {idx === 0 && (
+                          <span className="absolute bottom-1 left-1 bg-burgundy text-white text-[9px] font-bold px-1.5 py-0.2 rounded-full">
+                            Main
+                          </span>
+                        )}
+                        <div className="absolute top-1 right-1 flex gap-1">
+                          {idx > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const reordered = [
+                                  imgUrl,
+                                  ...newProductForm.images.filter((_, i) => i !== idx),
+                                ];
+                                setNewProductForm({ ...newProductForm, images: reordered });
+                              }}
+                              className="p-0.5 rounded-full bg-white/90 text-burgundy shadow-xs"
+                              title="Make primary image"
+                            >
+                              <ArrowUpCircle className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const filtered = newProductForm.images.filter((_, i) => i !== idx);
+                              setNewProductForm({ ...newProductForm, images: filtered });
+                            }}
+                            className="p-0.5 rounded-full bg-white/90 text-red-600 shadow-xs"
+                            title="Remove photo"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>

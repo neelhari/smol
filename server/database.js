@@ -1,6 +1,7 @@
 import mysql from 'mysql2/promise';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { hashPassword, normalizeEmail } from './auth.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -24,6 +25,9 @@ export async function initDatabase() {
         waitForConnections: true,
         connectionLimit: 10,
         queueLimit: 0,
+        enableKeepAlive: true,
+        keepAliveInitialDelay: 10000,
+        connectTimeout: 15000,
       });
 
       await mysqlPool.query(`
@@ -171,6 +175,18 @@ export async function initDatabase() {
           is_verified TINYINT DEFAULT 1,
           is_approved TINYINT DEFAULT 1,
           created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+      `);
+
+      await mysqlPool.query(`
+        CREATE TABLE IF NOT EXISTS admins (
+          id VARCHAR(191) PRIMARY KEY,
+          name VARCHAR(255) NOT NULL DEFAULT 'SMOL Admin',
+          email VARCHAR(255) NOT NULL UNIQUE,
+          password_hash VARCHAR(255) NOT NULL,
+          role VARCHAR(50) NOT NULL DEFAULT 'admin',
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
         );
       `);
 
@@ -336,6 +352,16 @@ export async function initDatabase() {
           is_verified INTEGER DEFAULT 1,
           is_approved INTEGER DEFAULT 1,
           created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE TABLE IF NOT EXISTS admins (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL DEFAULT 'SMOL Admin',
+          email TEXT NOT NULL UNIQUE,
+          password_hash TEXT NOT NULL,
+          role TEXT NOT NULL DEFAULT 'admin',
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
         );
       `);
 
@@ -807,5 +833,17 @@ export async function seedDatabaseIfEmpty() {
         r
       );
     }
+  }
+
+  // Ensure initial admin account exists
+  const adminCountRow = await get('SELECT COUNT(*) as count FROM admins');
+  if (Number(adminCountRow?.count || 0) === 0) {
+    const adminEmail = normalizeEmail(process.env.ADMIN_EMAIL || 'bhargavismol@gmail.com');
+    const adminPassword = String(process.env.ADMIN_PASSWORD || 'SmolAdmin@2026');
+    await run(
+      `INSERT INTO admins (id, name, email, password_hash, role) VALUES (?, ?, ?, ?, 'admin')`,
+      ['admin-primary', 'SMOL Store Owner', adminEmail, hashPassword(adminPassword)]
+    );
+    console.log(`Seeded primary admin account: ${adminEmail}`);
   }
 }
