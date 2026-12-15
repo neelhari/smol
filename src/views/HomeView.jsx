@@ -104,11 +104,13 @@ export default function HomeView() {
     if (heroBanners.length <= 1 || isHeroPaused) return;
     const timer = setInterval(() => {
       setActiveSlide((prev) => (prev + 1) % heroBanners.length);
-    }, 5000);
+    }, 4500);
     return () => clearInterval(timer);
   }, [heroBanners.length, isHeroPaused]);
 
-  const currentHero = heroBanners[activeSlide] || heroBanners[0];
+  const totalHero = heroBanners.length;
+  const safeActiveSlide = totalHero > 0 ? activeSlide % totalHero : 0;
+  const currentHero = heroBanners[safeActiveSlide] || heroBanners[0];
 
   // Specific product slices & Favorite Designs carousel source
   const newArrivalsList = products.filter((p) => p.isNew || p.is_new).slice(0, 4);
@@ -171,21 +173,14 @@ export default function HomeView() {
 
   return (
     <div className="space-y-8 sm:space-y-12 bg-white">
-      <h1 className="sr-only">
-        SMOL — Everyday Anti-Tarnish 316L Stainless Steel &amp; Fine Jewellery
-      </h1>
-      {/* 1. TOP HERO BANNER — UNIFORM FULL-BLEED PEEK CAROUSEL WITH MOBILE TOUCH SWIPE */}
+      {/* 1. TOP HERO BANNER — ROUNDED PEEK CAROUSEL WITH TIGHT TOP PADDING & SMOOTH SLIDE TRACK */}
       {currentHero && (() => {
-        const totalHero = heroBanners.length;
-        const prevHero = totalHero > 1 ? heroBanners[(activeSlide - 1 + totalHero) % totalHero] : null;
-        const nextHero = totalHero > 1 ? heroBanners[(activeSlide + 1) % totalHero] : null;
-        const isHeroVideo = Boolean(
-          (currentHero.video || currentHero.image)?.match(/\.(mp4|webm)($|\?)/i)
-        );
+        const prevHero = totalHero > 1 ? heroBanners[(safeActiveSlide - 1 + totalHero) % totalHero] : null;
+        const nextHero = totalHero > 1 ? heroBanners[(safeActiveSlide + 1) % totalHero] : null;
 
         return (
           <section
-            className="relative w-full overflow-hidden bg-white pt-2 sm:pt-4 pb-3 sm:pb-5 touch-pan-y select-none"
+            className="relative w-full overflow-hidden bg-white !mt-0 pt-2 sm:pt-3 pb-2.5 sm:pb-4 touch-pan-y select-none"
             onMouseEnter={() => setIsHeroPaused(true)}
             onMouseLeave={() => setIsHeroPaused(false)}
             onTouchStart={(e) => {
@@ -220,11 +215,15 @@ export default function HomeView() {
               setIsHeroPaused(false);
             }}
           >
+            <h1 className="sr-only">
+              SMOL — Everyday Anti-Tarnish 316L Stainless Steel &amp; Fine Jewellery
+            </h1>
+
             <div className="relative flex items-stretch justify-center gap-3 sm:gap-4 px-2 sm:px-0">
               {/* Left Peek Slide (Desktop) */}
               {prevHero && (
                 <div
-                  onClick={() => setActiveSlide((activeSlide - 1 + totalHero) % totalHero)}
+                  onClick={() => setActiveSlide((safeActiveSlide - 1 + totalHero) % totalHero)}
                   className="hidden lg:block w-[6%] xl:w-[7%] lg:h-[480px] xl:h-[520px] shrink-0 rounded-r-2xl overflow-hidden cursor-pointer opacity-80 hover:opacity-100 transition bg-[#1D1B1A]"
                 >
                   {(prevHero.video || prevHero.image)?.match(/\.(mp4|webm)($|\?)/i) ? (
@@ -240,53 +239,64 @@ export default function HomeView() {
                 </div>
               )}
 
-              {/* Center Main Hero Card (Uniform Full-Bleed Image or Video) */}
-              <div
-                onClick={() => {
-                  if (heroSwipedRef.current) return;
-                  setActiveCategory(currentHero.target_category || 'rings');
-                }}
-                className="w-full max-w-[96%] sm:max-w-[92%] lg:max-w-[84%] rounded-xl sm:rounded-2xl overflow-hidden shadow-md border border-[#E6E1DA] cursor-pointer group bg-[#1D1B1A] relative h-[230px] sm:h-[340px] md:h-[430px] lg:h-[480px] xl:h-[520px]"
-              >
-                {isHeroVideo ? (
-                  /* Full-Bleed Hero Video (No Text Overlay) */
-                  <div className="w-full h-full relative overflow-hidden bg-[#1D1B1A]">
-                    <video
-                      key={currentHero.video || currentHero.image}
-                      src={currentHero.video || currentHero.image}
-                      autoPlay
-                      loop
-                      muted={isMuted}
-                      playsInline
-                      className="w-full h-full object-cover object-[center_22%] transition-transform duration-700 group-hover:scale-[1.02]"
-                    />
-                    <div className="absolute bottom-3 right-3 z-20 flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setIsMuted((prev) => !prev);
+              {/* Center Rounded Hero Card with Smooth Horizontal Sliding Track */}
+              <div className="w-full max-w-[95%] sm:max-w-[92%] lg:max-w-[84%] rounded-xl sm:rounded-2xl overflow-hidden shadow-md border border-[#E6E1DA] group bg-[#1D1B1A] relative h-[230px] sm:h-[340px] md:h-[430px] lg:h-[480px] xl:h-[520px]">
+                <div
+                  className="flex w-full h-full transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                  style={{ transform: `translateX(-${safeActiveSlide * 100}%)` }}
+                >
+                  {heroBanners.map((slide, idx) => {
+                    const slideSrc = slide.video || slide.image;
+                    const slideIsVideo = Boolean(slideSrc?.match(/\.(mp4|webm)($|\?)/i));
+                    return (
+                      <div
+                        key={slide.id || idx}
+                        onClick={() => {
+                          if (heroSwipedRef.current) return;
+                          setActiveCategory(slide.target_category || 'rings');
                         }}
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#1D1B1A]/80 hover:bg-[#1D1B1A] text-white text-[10px] sm:text-xs font-medium border border-white/20 transition"
-                        title={isMuted ? 'Turn Sound On' : 'Mute Sound'}
+                        className="w-full h-full shrink-0 relative cursor-pointer overflow-hidden bg-[#1D1B1A]"
                       >
-                        {isMuted ? (
-                          <VolumeX className="w-3.5 h-3.5" />
+                        {slideIsVideo ? (
+                          <>
+                            <video
+                              src={slideSrc}
+                              autoPlay
+                              loop
+                              muted={isMuted || idx !== safeActiveSlide}
+                              playsInline
+                              className="w-full h-full object-cover object-[center_22%] transition-transform duration-700 group-hover:scale-[1.02]"
+                            />
+                            <div className="absolute bottom-3 right-3 z-20 flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setIsMuted((prev) => !prev);
+                                }}
+                                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#1D1B1A]/80 hover:bg-[#1D1B1A] text-white text-[10px] sm:text-xs font-medium border border-white/20 transition"
+                                title={isMuted ? 'Turn Sound On' : 'Mute Sound'}
+                              >
+                                {isMuted ? (
+                                  <VolumeX className="w-3.5 h-3.5" />
+                                ) : (
+                                  <Volume2 className="w-3.5 h-3.5 text-[#C5A25D]" />
+                                )}
+                                <span className="hidden sm:inline">{isMuted ? 'Muted' : 'Sound On'}</span>
+                              </button>
+                            </div>
+                          </>
                         ) : (
-                          <Volume2 className="w-3.5 h-3.5 text-[#C5A25D]" />
+                          <img
+                            src={slideSrc}
+                            alt={slide.title}
+                            className="w-full h-full object-cover object-center transition-transform duration-700 group-hover:scale-[1.02]"
+                          />
                         )}
-                        <span className="hidden sm:inline">{isMuted ? 'Muted' : 'Sound On'}</span>
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  /* Full-Bleed Hero Image */
-                  <img
-                    src={currentHero.image}
-                    alt={currentHero.title}
-                    className="w-full h-full object-cover object-center transition-transform duration-700 group-hover:scale-[1.02]"
-                  />
-                )}
+                      </div>
+                    );
+                  })}
+                </div>
 
                 {/* Desktop Prev/Next Arrows when multiple banners exist */}
                 {totalHero > 1 && (
@@ -295,7 +305,7 @@ export default function HomeView() {
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        setActiveSlide((activeSlide - 1 + totalHero) % totalHero);
+                        setActiveSlide((safeActiveSlide - 1 + totalHero) % totalHero);
                       }}
                       aria-label="Previous banner"
                       className="hidden sm:flex absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/85 hover:bg-white text-[#1D1B1A] shadow-md items-center justify-center opacity-0 group-hover:opacity-100 transition"
@@ -306,7 +316,7 @@ export default function HomeView() {
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        setActiveSlide((activeSlide + 1) % totalHero);
+                        setActiveSlide((safeActiveSlide + 1) % totalHero);
                       }}
                       aria-label="Next banner"
                       className="hidden sm:flex absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/85 hover:bg-white text-[#1D1B1A] shadow-md items-center justify-center opacity-0 group-hover:opacity-100 transition"
@@ -320,7 +330,7 @@ export default function HomeView() {
               {/* Right Peek Slide (Desktop) */}
               {nextHero && (
                 <div
-                  onClick={() => setActiveSlide((activeSlide + 1) % totalHero)}
+                  onClick={() => setActiveSlide((safeActiveSlide + 1) % totalHero)}
                   className="hidden lg:block w-[6%] xl:w-[7%] lg:h-[480px] xl:h-[520px] shrink-0 rounded-l-2xl overflow-hidden cursor-pointer opacity-80 hover:opacity-100 transition bg-[#1D1B1A]"
                 >
                   {(nextHero.video || nextHero.image)?.match(/\.(mp4|webm)($|\?)/i) ? (
@@ -337,19 +347,20 @@ export default function HomeView() {
               )}
             </div>
 
-            {/* Diamond / Dot Indicators Centered Below */}
+            {/* Diamond / Dot Indicators Centered Below Card */}
             {heroBanners.length > 1 && (
-              <div className="mt-3 sm:mt-4 flex items-center justify-center gap-2.5">
+              <div className="mt-2.5 sm:mt-3 flex items-center justify-center gap-2.5">
                 {heroBanners.map((_, idx) => (
                   <button
                     key={idx}
                     type="button"
                     onClick={() => setActiveSlide(idx)}
                     aria-label={`Slide ${idx + 1}`}
-                    className={`transition-all rotate-45 ${activeSlide === idx
+                    className={`transition-all rotate-45 ${
+                      safeActiveSlide === idx
                         ? 'w-2.5 h-2.5 bg-[#78182E]'
                         : 'w-2 h-2 bg-[#D4CFC8] hover:bg-[#78182E]/50'
-                      }`}
+                    }`}
                   />
                 ))}
               </div>

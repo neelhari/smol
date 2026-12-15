@@ -33,10 +33,14 @@ export default function ProductDetailView() {
     product.stockQuantity !== undefined && Number(product.stockQuantity) <= 0;
 
   const [activeImageIndex, setActiveImageIndex] = useState(0);
+  const [dragOffsetX, setDragOffsetX] = useState(0);
+  const [isSwiping, setIsSwiping] = useState(false);
   const [selectedSize, setSelectedSize] = useState(
     product.defaultSize || (product.sizes?.length ? product.sizes[0] : null)
   );
   const [quantity, setQuantity] = useState(1);
+
+  const safeImageIndex = images.length > 0 ? activeImageIndex % images.length : 0;
 
   // Main gallery touch swipe
   const galleryTouchStartRef = useRef(null);
@@ -151,9 +155,9 @@ export default function ProductDetailView() {
   };
 
   return (
-    <div className="pb-28 md:pb-16 max-w-5xl mx-auto px-4 sm:px-6 pt-3 space-y-4">
+    <div className="pb-28 md:pb-16 max-w-6xl mx-auto md:px-6 pt-2 md:pt-5 space-y-2.5 md:space-y-5 bg-white">
       {/* Breadcrumb Navigation */}
-      <nav className="flex items-center gap-1.5 text-xs text-rustic">
+      <nav className="px-4 md:px-0 flex items-center gap-1.5 text-xs text-rustic">
         <button onClick={() => setCurrentView('home')} className="hover:text-burgundy transition">
           Home
         </button>
@@ -170,10 +174,10 @@ export default function ProductDetailView() {
         </span>
       </nav>
 
-      {/* Main Product Card Container */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-6 bg-white rounded-3xl p-4 sm:p-8 border border-warm-cream/80 shadow-soft items-start">
-        {/* Left Column: Product Image Gallery with Touch Swipe + Zoom */}
-        <div className="md:col-span-6 space-y-3">
+      {/* Open, Box-Free Product Layout */}
+      <div className="grid grid-cols-1 md:grid-cols-12 md:gap-10 items-start">
+        {/* Left Column: Edge-to-Edge Full-Bleed Gallery with Live Finger-Follow Swipe */}
+        <div className="md:col-span-6">
           <div
             onClick={() => {
               if (gallerySwipedRef.current) return;
@@ -181,122 +185,70 @@ export default function ProductDetailView() {
             }}
             onTouchStart={(e) => {
               gallerySwipedRef.current = false;
+              setIsSwiping(true);
+              setDragOffsetX(0);
               galleryTouchStartRef.current = {
                 x: e.touches[0].clientX,
                 y: e.touches[0].clientY,
+                lockedAxis: null,
               };
+            }}
+            onTouchMove={(e) => {
+              const start = galleryTouchStartRef.current;
+              if (!start || images.length <= 1 || e.touches.length !== 1) return;
+              const dx = e.touches[0].clientX - start.x;
+              const dy = e.touches[0].clientY - start.y;
+              if (!start.lockedAxis && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
+                start.lockedAxis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+              }
+              if (start.lockedAxis === 'x') {
+                setDragOffsetX(dx);
+              }
             }}
             onTouchEnd={(e) => {
               const start = galleryTouchStartRef.current;
-              if (start && images.length > 1) {
-                const dx = e.changedTouches[0].clientX - start.x;
-                const dy = e.changedTouches[0].clientY - start.y;
-                if (Math.abs(dx) > 35 && Math.abs(dx) > Math.abs(dy)) {
-                  gallerySwipedRef.current = true;
-                  if (dx < 0) goToNextImage();
-                  else goToPrevImage();
-                  setTimeout(() => {
-                    gallerySwipedRef.current = false;
-                  }, 250);
-                }
-              }
               galleryTouchStartRef.current = null;
+              setIsSwiping(false);
+              setDragOffsetX(0);
+              if (!start || images.length <= 1) return;
+              const dx = e.changedTouches[0].clientX - start.x;
+              if (start.lockedAxis === 'x' && Math.abs(dx) > 40) {
+                gallerySwipedRef.current = true;
+                if (dx < 0) goToNextImage();
+                else goToPrevImage();
+                setTimeout(() => {
+                  gallerySwipedRef.current = false;
+                }, 250);
+              }
             }}
             onTouchCancel={() => {
               galleryTouchStartRef.current = null;
               gallerySwipedRef.current = false;
+              setIsSwiping(false);
+              setDragOffsetX(0);
             }}
-            className="relative aspect-square w-full rounded-2xl overflow-hidden bg-[#FAF6F0] flex items-center justify-center border border-warm-cream/60 touch-pan-y select-none cursor-zoom-in group"
+            className="relative aspect-[4/4.2] sm:aspect-square w-full md:rounded-2xl overflow-hidden bg-[#FAF6F0] touch-pan-y select-none cursor-zoom-in"
           >
-            <img
-              src={images[activeImageIndex] || images[0]}
-              alt={product.name}
-              className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
-            />
-
-            {/* Left / Right Gallery Arrows */}
-            {images.length > 1 && (
-              <>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    goToPrevImage();
-                  }}
-                  aria-label="Previous image"
-                  className="absolute left-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/85 hover:bg-white text-stone-charcoal shadow-sm flex items-center justify-center transition sm:opacity-0 sm:group-hover:opacity-100"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    goToNextImage();
-                  }}
-                  aria-label="Next image"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/85 hover:bg-white text-stone-charcoal shadow-sm flex items-center justify-center transition sm:opacity-0 sm:group-hover:opacity-100"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </>
-            )}
-
-            {/* Wishlist Button */}
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                toggleWishlist(product.id);
-              }}
-              className={`absolute top-3 right-3 w-9 h-9 rounded-full flex items-center justify-center transition shadow-sm ${
-                wishlisted
-                  ? 'bg-burgundy text-white'
-                  : 'bg-white/90 text-rustic hover:text-burgundy hover:bg-white'
-              }`}
-              aria-label="Wishlist"
+            <div
+              className={`flex w-full h-full ${isSwiping ? '' : 'transition-transform duration-300 ease-out'}`}
+              style={{ transform: `translateX(calc(-${safeImageIndex * 100}% + ${dragOffsetX}px))` }}
             >
-              <Heart className={`w-4 h-4 ${wishlisted ? 'fill-current' : ''}`} strokeWidth={1.8} />
-            </button>
-
-            {/* Share Button */}
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                handleShare();
-              }}
-              className="absolute top-3 left-3 w-9 h-9 rounded-full bg-white/90 text-rustic hover:text-stone-charcoal flex items-center justify-center transition shadow-sm"
-              aria-label="Share"
-            >
-              <Share2 className="w-4 h-4" />
-            </button>
-
-            {/* Bottom-Left Image Counter */}
-            {images.length > 1 && (
-              <span className="absolute bottom-3 left-3 px-2.5 py-1 rounded-full bg-black/55 backdrop-blur-xs text-white text-[10px] font-medium">
-                {activeImageIndex + 1} / {images.length}
-              </span>
-            )}
-
-            {/* Bottom-Right Zoom Pill */}
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                openZoomModal();
-              }}
-              className="absolute bottom-3 right-3 px-2.5 py-1 rounded-full bg-white/90 hover:bg-white text-stone-charcoal text-[10px] font-semibold uppercase tracking-wider flex items-center gap-1 shadow-sm transition"
-              aria-label="Zoom product image"
-            >
-              <ZoomIn className="w-3.5 h-3.5 text-burgundy" />
-              <span>Zoom</span>
-            </button>
+              {(images.length > 0 ? images : ['/assets/products/classic-solitaire.jpg']).map((img, idx) => (
+                <div key={`${img}-${idx}`} className="w-full h-full shrink-0">
+                  <img
+                    src={img}
+                    alt={`${product.name} ${idx + 1}`}
+                    draggable={false}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+              ))}
+            </div>
           </div>
 
-          {/* Mobile Dot Indicators */}
+          {/* Mobile Dot Indicators Below Full-Bleed Photo */}
           {images.length > 1 && (
-            <div className="flex sm:hidden items-center justify-center gap-1.5 pt-0.5">
+            <div className="flex md:hidden items-center justify-center gap-1.5 pt-3">
               {images.map((_, idx) => (
                 <button
                   key={idx}
@@ -304,23 +256,23 @@ export default function ProductDetailView() {
                   onClick={() => setActiveImageIndex(idx)}
                   aria-label={`View image ${idx + 1}`}
                   className={`h-1.5 rounded-full transition-all ${
-                    activeImageIndex === idx ? 'w-5 bg-burgundy' : 'w-1.5 bg-warm-cream'
+                    safeImageIndex === idx ? 'w-5 bg-burgundy' : 'w-1.5 bg-warm-cream'
                   }`}
                 />
               ))}
             </div>
           )}
 
-          {/* Thumbnails Row */}
+          {/* Desktop Thumbnails Strip Below Photo */}
           {images.length > 1 && (
-            <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar">
+            <div className="hidden md:flex items-center gap-2.5 mt-3 overflow-x-auto no-scrollbar">
               {images.map((img, idx) => (
                 <button
                   key={idx}
                   type="button"
                   onClick={() => setActiveImageIndex(idx)}
-                  className={`w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden bg-[#FAF6F0] border-2 transition shrink-0 ${
-                    activeImageIndex === idx
+                  className={`w-16 h-16 rounded-xl overflow-hidden bg-[#FAF6F0] border-2 transition shrink-0 ${
+                    safeImageIndex === idx
                       ? 'border-burgundy ring-2 ring-burgundy/20'
                       : 'border-warm-cream/60 opacity-70 hover:opacity-100'
                   }`}
@@ -332,16 +284,41 @@ export default function ProductDetailView() {
           )}
         </div>
 
-        {/* Right Column: Clean Details */}
-        <div className="md:col-span-6 flex flex-col justify-between space-y-4 sm:space-y-5">
+        {/* Right Column: Clean Details with Inline Wishlist & Share */}
+        <div className="md:col-span-6 px-4 md:px-0 pt-3 md:pt-0 flex flex-col justify-between space-y-4 sm:space-y-5">
           <div>
-            <span className="text-[10px] sm:text-[11px] font-medium tracking-[0.2em] uppercase text-rustic block">
-              {product.purity || '18K Yellow Gold Polish'}
-            </span>
-
-            <h1 className="font-serif text-3xl sm:text-4xl font-normal text-stone-charcoal tracking-tight mt-1">
-              {product.name}
-            </h1>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <span className="text-[10px] sm:text-[11px] font-medium tracking-[0.2em] uppercase text-rustic block">
+                  {product.purity || '18K Yellow Gold Polish'}
+                </span>
+                <h1 className="font-serif text-3xl sm:text-4xl font-normal text-stone-charcoal tracking-tight mt-1">
+                  {product.name}
+                </h1>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => toggleWishlist(product.id)}
+                  aria-label="Wishlist"
+                  className={`w-9 h-9 rounded-full border flex items-center justify-center transition ${
+                    wishlisted
+                      ? 'bg-burgundy border-burgundy text-white shadow-xs'
+                      : 'bg-white border-warm-cream text-rustic hover:text-burgundy hover:border-burgundy/40'
+                  }`}
+                >
+                  <Heart className={`w-4 h-4 ${wishlisted ? 'fill-current' : ''}`} strokeWidth={1.8} />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleShare}
+                  aria-label="Share"
+                  className="w-9 h-9 rounded-full bg-white border border-warm-cream text-rustic hover:text-stone-charcoal hover:border-stone-charcoal/30 flex items-center justify-center transition"
+                >
+                  <Share2 className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
 
             {/* Rating */}
             <div className="flex items-center gap-2 mt-1.5">
