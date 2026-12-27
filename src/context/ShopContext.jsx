@@ -17,13 +17,133 @@ function readStoredList(key) {
   }
 }
 
+function parseLocationToRoute(pathname = '/', search = '', hash = '') {
+  const rawPath = String(pathname || '/').trim();
+  const cleanPath = rawPath.replace(/\/+$/, '') || '/';
+  const lower = cleanPath.toLowerCase();
+  const lowerSearch = String(search || '').toLowerCase();
+  const lowerHash = String(hash || '').toLowerCase();
+
+  if (lower.startsWith('/admin') || lowerHash.includes('admin') || lowerSearch.includes('admin')) {
+    return { view: 'admin' };
+  }
+  if (lower === '/cart' || lower === '/bag') {
+    return { view: 'cart' };
+  }
+  if (lower === '/checkout') {
+    return { view: 'checkout' };
+  }
+  if (lower === '/account' || lower === '/login' || lower === '/signin' || lower === '/register') {
+    return { view: 'account' };
+  }
+  if (lower === '/wishlist') {
+    return { view: 'wishlist' };
+  }
+  if (lower === '/about' || lower === '/about-us') {
+    return { view: 'about' };
+  }
+  if (lower === '/terms-and-conditions' || lower === '/terms') {
+    return { view: 'terms' };
+  }
+  if (lower === '/privacy-policy' || lower === '/privacy') {
+    return { view: 'privacy' };
+  }
+  if (lower === '/shop' || lower === '/categories') {
+    return { view: 'category', categoryId: 'all' };
+  }
+  if (lower.startsWith('/category/')) {
+    const id = decodeURIComponent(cleanPath.slice('/category/'.length)).trim() || 'rings';
+    return { view: 'category', categoryId: id };
+  }
+  if (lower.startsWith('/product/')) {
+    const id = decodeURIComponent(cleanPath.slice('/product/'.length)).trim();
+    if (id) return { view: 'product', productId: id };
+  }
+  return { view: 'home' };
+}
+
+function buildPathForRoute(view, opts = {}) {
+  switch (view) {
+    case 'home':
+      return '/';
+    case 'cart':
+      return '/cart';
+    case 'checkout':
+      return '/checkout';
+    case 'account':
+      return '/account';
+    case 'wishlist':
+      return '/wishlist';
+    case 'about':
+      return '/about';
+    case 'terms':
+      return '/terms-and-conditions';
+    case 'privacy':
+      return '/privacy-policy';
+    case 'admin':
+      return '/admin';
+    case 'category':
+      return opts.categoryId && opts.categoryId !== 'all'
+        ? `/category/${encodeURIComponent(opts.categoryId)}`
+        : '/shop';
+    case 'product':
+      return opts.productId ? `/product/${encodeURIComponent(opts.productId)}` : '/';
+    default:
+      return '/';
+  }
+}
+
+function pushRouteUrl(path, replace = false) {
+  if (typeof window === 'undefined' || !window.history) return;
+  const target = path || '/';
+  if (window.location.pathname === target && !window.location.search && !window.location.hash) return;
+  try {
+    if (replace) {
+      window.history.replaceState({ path: target }, '', target);
+    } else if (window.location.pathname !== target) {
+      window.history.pushState({ path: target }, '', target);
+    }
+  } catch {
+    // ignore history API errors in restricted environments
+  }
+}
+
+const VIEW_TITLES = {
+  home: 'SMOL — Beauty Beyond Trends',
+  category: 'Shop Collections — SMOL',
+  cart: 'Your Bag — SMOL',
+  checkout: 'Checkout — SMOL',
+  account: 'My Account — SMOL',
+  wishlist: 'Wishlist — SMOL',
+  about: 'About Us — SMOL',
+  terms: 'Terms & Conditions — SMOL',
+  privacy: 'Privacy Policy — SMOL',
+  admin: 'Admin Panel — SMOL',
+};
+
 const ShopContext = createContext();
 
+function getInitialRoute() {
+  return typeof window !== 'undefined'
+    ? parseLocationToRoute(
+        window.location.pathname,
+        window.location.search,
+        window.location.hash
+      )
+    : { view: 'home' };
+}
+
 export function ShopProvider({ children }) {
-  // Navigation State
-  const [currentView, setCurrentView] = useState('home'); // home | category | product | cart | checkout | account | wishlist | admin
-  const [activeCategory, setActiveCategory] = useState('rings');
-  const [selectedProduct, setSelectedProduct] = useState(PRODUCTS[0]);
+  // Navigation State (synced with browser URL via lazy initializers)
+  const [currentView, setCurrentView] = useState(() => getInitialRoute().view); // home | category | product | cart | checkout | account | wishlist | about | terms | privacy | admin
+  const [activeCategory, setActiveCategory] = useState(() => getInitialRoute().categoryId || 'rings');
+  const [selectedProduct, setSelectedProduct] = useState(() => {
+    const r = getInitialRoute();
+    if (r.view === 'product' && r.productId) {
+      return PRODUCTS.find((p) => p.id === r.productId) || PRODUCTS[0];
+    }
+    return PRODUCTS[0];
+  });
 
   // Data States
   const [products, setProducts] = useState(PRODUCTS);
@@ -36,7 +156,7 @@ export function ShopProvider({ children }) {
   const [isLoading] = useState(false);
 
   // UI States
-  const [showSplash, setShowSplash] = useState(true);
+  const [showSplash, setShowSplash] = useState(() => getInitialRoute().view === 'home');
   const triggerSplash = () => setShowSplash(true);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -58,10 +178,61 @@ export function ShopProvider({ children }) {
 
   const toastTimerRef = useRef(null);
   const currentViewRef = useRef(currentView);
+  const productsRef = useRef(products);
+  const pendingProductIdRef = useRef(null);
+
+  // Capture initial /product/:id on mount so live DB products can resolve it
+  useEffect(() => {
+    const r = getInitialRoute();
+    if (r.view === 'product' && r.productId) {
+      pendingProductIdRef.current = r.productId;
+    }
+  }, []);
 
   useEffect(() => {
     currentViewRef.current = currentView;
   }, [currentView]);
+
+  useEffect(() => {
+    productsRef.current = products;
+  }, [products]);
+
+  // Sync browser document title with current page
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (currentView === 'product' && selectedProduct?.name) {
+      document.title = `${selectedProduct.name} — SMOL`;
+    } else {
+      document.title = VIEW_TITLES[currentView] || 'SMOL — Beauty Beyond Trends';
+    }
+  }, [currentView, selectedProduct]);
+
+  // Listen to browser Back / Forward buttons
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const handlePopState = () => {
+      const route = parseLocationToRoute(
+        window.location.pathname,
+        window.location.search,
+        window.location.hash
+      );
+      if (route.view === 'category' && route.categoryId) {
+        setActiveCategory(route.categoryId);
+      }
+      if (route.view === 'product' && route.productId) {
+        const match = productsRef.current.find((p) => p.id === route.productId);
+        if (match) setSelectedProduct(match);
+        else pendingProductIdRef.current = route.productId;
+      }
+      if (route.view !== 'home') {
+        setShowSplash(false);
+      }
+      setCurrentView(route.view);
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   useEffect(() => {
     try {
@@ -114,6 +285,11 @@ export function ShopProvider({ children }) {
       if (Array.isArray(prodsRes)) {
         setProducts(prodsRes);
         setSelectedProduct((prev) => {
+          if (pendingProductIdRef.current) {
+            const urlMatch = prodsRes.find((p) => p.id === pendingProductIdRef.current);
+            pendingProductIdRef.current = null;
+            if (urlMatch) return urlMatch;
+          }
           if (!prev) return prodsRes[0] || null;
           return prodsRes.find((p) => p.id === prev.id) || prodsRes[0] || prev;
         });
@@ -251,6 +427,29 @@ export function ShopProvider({ children }) {
     };
   }, [fetchAuthenticatedProfile, loadDatabaseData]);
 
+  // Gentle real-time polling for customer reviews while tab is visible
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const pollReviews = async () => {
+      if (document.visibilityState !== 'visible' || currentViewRef.current === 'admin') return;
+      try {
+        const res = await fetch('/api/reviews', { cache: 'no-store' });
+        if (!res.ok) return;
+        const fresh = await res.json();
+        if (!Array.isArray(fresh)) return;
+        setReviews((prev) => {
+          const prevSig = prev.map((r) => `${r.id}:${r.rating}:${r.is_verified}`).join('|');
+          const nextSig = fresh.map((r) => `${r.id}:${r.rating}:${r.is_verified}`).join('|');
+          return prevSig === nextSig ? prev : fresh;
+        });
+      } catch {
+        // ignore transient offline polling error
+      }
+    };
+    const interval = setInterval(pollReviews, 20000);
+    return () => clearInterval(interval);
+  }, []);
+
   const refreshDataAndBroadcast = useCallback(async () => {
     await loadDatabaseData();
     try {
@@ -284,24 +483,78 @@ export function ShopProvider({ children }) {
 
   const isWishlisted = (productId) => wishlist.includes(productId);
 
-  // Cart actions
+  // Cart actions (strict stock quantity enforcement)
   const addToCart = (product, size = null, quantity = 1) => {
+    if (!product) return false;
     const qty = Math.max(1, Number(quantity) || 1);
+    const hasStockField = product.stockQuantity !== undefined && product.stockQuantity !== null;
+    const maxStock = hasStockField ? Math.max(0, Number(product.stockQuantity)) : Infinity;
+
+    if (maxStock <= 0) {
+      showToast(`${product.name} is currently out of stock`);
+      return false;
+    }
+
+    const totalForProductInCart = cart
+      .filter((item) => item.product.id === product.id)
+      .reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+    const remaining = maxStock - totalForProductInCart;
+
+    if (remaining <= 0) {
+      showToast(`Only ${maxStock} unit${maxStock === 1 ? '' : 's'} of ${product.name} in stock`);
+      return false;
+    }
+
+    const qtyToAdd = Math.min(qty, remaining);
     setCart((prev) => {
       const existingIndex = prev.findIndex(
         (item) => item.product.id === product.id && item.size === size
       );
       if (existingIndex > -1) {
         const next = [...prev];
-        next[existingIndex] = { ...next[existingIndex], quantity: next[existingIndex].quantity + qty };
+        next[existingIndex] = {
+          ...next[existingIndex],
+          quantity: next[existingIndex].quantity + qtyToAdd,
+        };
         return next;
       }
-      return [...prev, { product, size, quantity: qty }];
+      return [...prev, { product, size, quantity: qtyToAdd }];
     });
-    showToast(`Added ${product.name} to Bag`);
+
+    if (qtyToAdd < qty) {
+      showToast(`Added ${qtyToAdd} (max ${maxStock} in stock) of ${product.name}`);
+    } else {
+      showToast(`Added ${product.name} to Bag`);
+    }
+    return true;
   };
 
   const updateCartQuantity = (productId, size, delta) => {
+    if (delta > 0) {
+      const targetItem = cart.find(
+        (item) => item.product.id === productId && item.size === size
+      );
+      if (targetItem) {
+        const hasStockField =
+          targetItem.product.stockQuantity !== undefined &&
+          targetItem.product.stockQuantity !== null;
+        const maxStock = hasStockField
+          ? Math.max(0, Number(targetItem.product.stockQuantity))
+          : Infinity;
+        const totalForProduct = cart
+          .filter((item) => item.product.id === productId)
+          .reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+        if (totalForProduct + delta > maxStock) {
+          showToast(
+            maxStock <= 0
+              ? `${targetItem.product.name} is currently out of stock`
+              : `Only ${maxStock} unit${maxStock === 1 ? '' : 's'} available in stock`
+          );
+          return;
+        }
+      }
+    }
+
     setCart((prev) =>
       prev
         .map((item) => {
@@ -401,33 +654,43 @@ export function ShopProvider({ children }) {
     }
   };
 
-  // Navigation helpers
-  const navigateToProduct = (product) => {
+  // Navigation helpers (synced with browser URL & history)
+  const navigateToProduct = useCallback((product) => {
+    if (!product) return;
+    pendingProductIdRef.current = null;
     setSelectedProduct(product);
     setCurrentView('product');
+    pushRouteUrl(buildPathForRoute('product', { productId: product.id }));
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  }, []);
 
-  const navigateToCategory = (catId = 'rings') => {
+  const navigateToCategory = useCallback((catId = 'rings') => {
     setActiveCategory(catId);
     setCurrentView('category');
+    pushRouteUrl(buildPathForRoute('category', { categoryId: catId }));
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  }, []);
 
-  const navigateTo = (view) => {
+  const navigateTo = useCallback((view) => {
+    if (view !== 'home') {
+      setShowSplash(false);
+    }
     setCurrentView(view);
+    pushRouteUrl(buildPathForRoute(view));
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  }, []);
 
   const requireAuthForCheckout = useCallback(() => {
     if (user) {
       setCurrentView('checkout');
+      pushRouteUrl(buildPathForRoute('checkout'));
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return true;
     }
     setPostAuthView('checkout');
     showToast('Please sign in or create an account to continue to checkout');
     setCurrentView('account');
+    pushRouteUrl(buildPathForRoute('account'));
     window.scrollTo({ top: 0, behavior: 'smooth' });
     return false;
   }, [user, showToast]);
@@ -619,9 +882,10 @@ export function ShopProvider({ children }) {
         return { ok: false, error: data.error || 'Could not publish review' };
       }
       if (!data.pendingModeration) {
-        setReviews((prev) => [data, ...prev]);
+        setReviews((prev) => [data, ...prev.filter((r) => r.id !== data.id)]);
+        refreshDataAndBroadcast();
       }
-      showToast(data.message || 'Thank you! Your review has been submitted for approval.');
+      showToast(data.message || 'Thank you! Your review is now live.');
       return { ok: true, review: data, message: data.message };
     } catch {
       return { ok: false, error: 'Unable to connect to server' };

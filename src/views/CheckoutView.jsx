@@ -68,6 +68,17 @@ export default function CheckoutView() {
   const cleanPincode = String(pincode || '').replace(/\D/g, '');
   const canEstimateShipping = cleanPincode.length === 6 && cart.length > 0;
 
+  const hasStockIssue = cart.some((item) => {
+    const hasStockField =
+      item.product.stockQuantity !== undefined && item.product.stockQuantity !== null;
+    if (!hasStockField) return false;
+    const available = Math.max(0, Number(item.product.stockQuantity));
+    const totalQty = cart
+      .filter((c) => c.product.id === item.product.id)
+      .reduce((sum, c) => sum + Number(c.quantity || 0), 0);
+    return available <= 0 || totalQty > available;
+  });
+
   // Live Shiprocket rate estimation ONLY for online website orders when 6-digit pincode is entered
   useEffect(() => {
     if (!canEstimateShipping) {
@@ -139,6 +150,10 @@ export default function CheckoutView() {
 
   const handlePayment = async (e) => {
     e.preventDefault();
+    if (hasStockIssue) {
+      showToast('Some items in your bag are out of stock. Please update your bag first.');
+      return;
+    }
     if (!email.trim() || !mobile.trim() || !firstName.trim() || !address.trim() || !city.trim() || !pincode.trim()) {
       showToast('Please fill in your contact and shipping details');
       return;
@@ -275,6 +290,10 @@ export default function CheckoutView() {
   };
 
   const handleWhatsAppOrder = async () => {
+    if (hasStockIssue) {
+      showToast('Some items in your bag are out of stock. Please update your bag first.');
+      return;
+    }
     const itemsText = cart
       .map((i) => `• ${i.product.name} x${i.quantity} (₹${i.product.price * i.quantity})`)
       .join('\n');
@@ -423,6 +442,21 @@ export default function CheckoutView() {
             </button>
           </div>
 
+          {hasStockIssue && (
+            <div className="p-4 bg-red-50 border border-red-200 text-red-800 text-xs flex flex-wrap items-center justify-between gap-3">
+              <span className="font-medium">
+                One or more items in your bag are out of stock or exceed available quantity.
+              </span>
+              <button
+                type="button"
+                onClick={() => setCurrentView('cart')}
+                className="px-3.5 py-1.5 rounded-full bg-red-700 text-white text-[10px] font-semibold uppercase tracking-wider hover:bg-red-800 transition"
+              >
+                Back to Bag
+              </button>
+            </div>
+          )}
+
           {/* CONTACT */}
           <div>
             <span className={sectionLabelClass}>Contact</span>
@@ -569,11 +603,13 @@ export default function CheckoutView() {
           <div className="hidden md:block pt-2 space-y-3">
             <button
               type="submit"
-              disabled={isProcessingPayment}
-              className="w-full py-4 px-6 bg-burgundy hover:bg-burgundy-hover text-white text-[11px] font-semibold uppercase tracking-[0.22em] transition flex items-center justify-center gap-2 rounded-none shadow-sm"
+              disabled={isProcessingPayment || hasStockIssue}
+              className="w-full py-4 px-6 bg-burgundy hover:bg-burgundy-hover text-white text-[11px] font-semibold uppercase tracking-[0.22em] transition flex items-center justify-center gap-2 rounded-none shadow-sm disabled:opacity-45 disabled:cursor-not-allowed"
             >
               {isProcessingPayment ? (
                 <span>Securing Payment...</span>
+              ) : hasStockIssue ? (
+                <span>Update Out-of-Stock Items</span>
               ) : (
                 <>
                   <span>Complete Order — ₹{effectiveTotal.toLocaleString('en-IN')}</span>
@@ -584,12 +620,33 @@ export default function CheckoutView() {
 
             <button
               type="button"
+              disabled={hasStockIssue}
               onClick={handleWhatsAppOrder}
-              className="w-full py-3 px-6 border border-stone-charcoal/40 hover:border-burgundy text-stone-charcoal hover:text-burgundy text-[11px] font-semibold uppercase tracking-[0.18em] transition flex items-center justify-center gap-2"
+              className="w-full py-3 px-6 border border-stone-charcoal/40 hover:border-burgundy text-stone-charcoal hover:text-burgundy text-[11px] font-semibold uppercase tracking-[0.18em] transition flex items-center justify-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed"
             >
               <MessageCircle className="w-3.5 h-3.5" />
               <span>Order via WhatsApp (Self-Coordinated, No Shiprocket)</span>
             </button>
+
+            <p className="text-[11px] text-rustic text-center pt-1">
+              By placing your order, you agree to our{' '}
+              <button
+                type="button"
+                onClick={() => setCurrentView('terms')}
+                className="text-burgundy underline hover:opacity-80"
+              >
+                Terms &amp; Conditions
+              </button>{' '}
+              and{' '}
+              <button
+                type="button"
+                onClick={() => setCurrentView('privacy')}
+                className="text-burgundy underline hover:opacity-80"
+              >
+                Privacy Policy
+              </button>
+              .
+            </p>
           </div>
         </div>
 
@@ -722,11 +779,13 @@ export default function CheckoutView() {
         <div className="md:hidden fixed bottom-14 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-warm-cream p-3 px-4 shadow-floating">
           <button
             type="submit"
-            disabled={isProcessingPayment}
-            className="w-full py-3.5 px-6 bg-burgundy hover:bg-burgundy-hover text-white text-[11px] font-semibold uppercase tracking-[0.2em] transition flex items-center justify-center gap-2 rounded-none"
+            disabled={isProcessingPayment || hasStockIssue}
+            className="w-full py-3.5 px-6 bg-burgundy hover:bg-burgundy-hover text-white text-[11px] font-semibold uppercase tracking-[0.2em] transition flex items-center justify-center gap-2 rounded-none disabled:opacity-45 disabled:cursor-not-allowed"
           >
             {isProcessingPayment ? (
               <span>Securing Payment...</span>
+            ) : hasStockIssue ? (
+              <span>Update Out-of-Stock Items</span>
             ) : (
               <>
                 <span>Complete Order — ₹{effectiveTotal.toLocaleString('en-IN')}</span>

@@ -31,6 +31,25 @@ export default function CartView() {
 
   const activeCoupons = (coupons || []).filter((c) => c.is_active);
 
+  // Check if any item in the bag is out of stock or exceeds live stock quantity
+  const stockIssuesByProduct = cart.reduce((acc, item) => {
+    const prodId = item.product.id;
+    const hasStockField =
+      item.product.stockQuantity !== undefined && item.product.stockQuantity !== null;
+    if (!hasStockField) return acc;
+    const available = Math.max(0, Number(item.product.stockQuantity));
+    const totalQty = cart
+      .filter((c) => c.product.id === prodId)
+      .reduce((sum, c) => sum + Number(c.quantity || 0), 0);
+    if (available <= 0) {
+      acc[prodId] = { available: 0, totalQty, outOfStock: true };
+    } else if (totalQty > available) {
+      acc[prodId] = { available, totalQty, outOfStock: false };
+    }
+    return acc;
+  }, {});
+  const hasStockIssue = Object.keys(stockIssuesByProduct).length > 0;
+
   const handleApplyCoupon = async (e) => {
     e.preventDefault();
     if (couponInput.trim()) {
@@ -115,10 +134,28 @@ export default function CartView() {
       <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
         {/* Left Column: Items List */}
         <div className="md:col-span-7 space-y-3">
-          {cart.map((item, idx) => (
+          {hasStockIssue && (
+            <div className="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-800 text-xs font-medium">
+              One or more items in your bag are out of stock or exceed available stock. Please adjust or remove them to proceed to checkout.
+            </div>
+          )}
+          {cart.map((item, idx) => {
+            const hasStockField =
+              item.product.stockQuantity !== undefined && item.product.stockQuantity !== null;
+            const available = hasStockField
+              ? Math.max(0, Number(item.product.stockQuantity))
+              : Infinity;
+            const totalForProd = cart
+              .filter((c) => c.product.id === item.product.id)
+              .reduce((sum, c) => sum + Number(c.quantity || 0), 0);
+            const issue = stockIssuesByProduct[item.product.id];
+            const atMaxStock = hasStockField && totalForProd >= available;
+            return (
             <div
               key={`${item.product.id}-${item.size}-${idx}`}
-              className="bg-white rounded-2xl p-3.5 sm:p-4 border border-warm-cream/80 shadow-soft flex gap-3 sm:gap-4 items-center"
+              className={`bg-white rounded-2xl p-3.5 sm:p-4 border shadow-soft flex gap-3 sm:gap-4 items-center ${
+                issue ? 'border-red-300' : 'border-warm-cream/80'
+              }`}
             >
               {/* Product Thumbnail */}
               <div
@@ -145,6 +182,13 @@ export default function CartView() {
                     {item.size && (
                       <p className="text-xs text-rustic mt-0.5">
                         Size: <span className="font-semibold text-stone-charcoal">{item.size}</span>
+                      </p>
+                    )}
+                    {issue && (
+                      <p className="text-[11px] font-semibold text-red-700 mt-1">
+                        {issue.outOfStock
+                          ? 'Out of stock — please remove to checkout'
+                          : `Only ${issue.available} available in stock (currently ${issue.totalQty} in bag)`}
                       </p>
                     )}
                   </div>
@@ -185,8 +229,9 @@ export default function CartView() {
                       {item.quantity}
                     </span>
                     <button
+                      disabled={atMaxStock}
                       onClick={() => updateCartQuantity(item.product.id, item.size, 1)}
-                      className="w-7 h-7 rounded-lg flex items-center justify-center text-stone-charcoal hover:bg-white transition"
+                      className="w-7 h-7 rounded-lg flex items-center justify-center text-stone-charcoal hover:bg-white transition disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       <Plus className="w-3 h-3" />
                     </button>
@@ -194,7 +239,8 @@ export default function CartView() {
                 </div>
               </div>
             </div>
-          ))}
+            );
+          })}
 
           {/* Coupon Trigger Card (Matches Image 2 Screen 4) */}
           <div
@@ -267,11 +313,12 @@ export default function CartView() {
 
           {/* Desktop Checkout CTA */}
           <button
+            disabled={hasStockIssue}
             onClick={requireAuthForCheckout}
-            className="w-full py-3.5 px-6 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-semibold text-sm shadow-md transition flex items-center justify-center gap-2 group"
+            className="w-full py-3.5 px-6 rounded-full bg-burgundy hover:bg-burgundy-hover text-white font-semibold text-sm shadow-md transition flex items-center justify-center gap-2 group disabled:opacity-45 disabled:cursor-not-allowed"
           >
-            <span>Proceed to Checkout</span>
-            <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
+            <span>{hasStockIssue ? 'Update Bag to Checkout' : 'Proceed to Checkout'}</span>
+            {!hasStockIssue && <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />}
           </button>
 
           {/* Security badge */}
@@ -286,11 +333,12 @@ export default function CartView() {
       <div className="md:hidden fixed bottom-14 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-warm-cream p-3 px-4 shadow-floating">
         <div className="max-w-md mx-auto">
           <button
+            disabled={hasStockIssue}
             onClick={requireAuthForCheckout}
-            className="w-full py-3 px-6 rounded-full bg-burgundy hover:bg-burgundy-hover text-white text-xs font-bold shadow-md transition flex items-center justify-center gap-2"
+            className="w-full py-3 px-6 rounded-full bg-burgundy hover:bg-burgundy-hover text-white text-xs font-bold shadow-md transition flex items-center justify-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed"
           >
-            <span>Proceed to Checkout</span>
-            <ArrowRight className="w-4 h-4" />
+            <span>{hasStockIssue ? 'Update Bag to Checkout' : 'Proceed to Checkout'}</span>
+            {!hasStockIssue && <ArrowRight className="w-4 h-4" />}
           </button>
         </div>
       </div>

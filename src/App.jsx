@@ -1,4 +1,4 @@
-import React, { useEffect, Suspense, lazy } from 'react';
+import React, { Suspense, lazy } from 'react';
 import { ShopProvider, useShop } from './context/ShopContext';
 import Navbar from './components/Navbar';
 import MobileBottomNav from './components/MobileBottomNav';
@@ -14,6 +14,8 @@ const AccountView = lazy(() => import('./views/AccountView'));
 const WishlistView = lazy(() => import('./views/WishlistView'));
 const AdminView = lazy(() => import('./views/AdminView'));
 const AboutView = lazy(() => import('./views/AboutView'));
+const TermsView = lazy(() => import('./views/TermsView'));
+const PrivacyView = lazy(() => import('./views/PrivacyView'));
 
 function ViewFallback() {
   return (
@@ -26,26 +28,12 @@ function ViewFallback() {
 function MainContent() {
   const {
     currentView,
-    setCurrentView,
     selectedProduct,
     toastMessage,
     showSplash,
     setShowSplash,
     storeSettings,
   } = useShop();
-
-  // URL routing for admin (/admin, #admin, ?admin)
-  useEffect(() => {
-    const isPathAdmin = window.location.pathname.toLowerCase().includes('admin');
-    const isHashAdmin = window.location.hash.toLowerCase().includes('admin');
-    const isSearchAdmin = window.location.search.toLowerCase().includes('admin');
-    if (isPathAdmin || isHashAdmin || isSearchAdmin) {
-      if (setShowSplash) setShowSplash(false);
-      setCurrentView('admin');
-    }
-    // Run once on initial mount for URL-based admin navigation
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   if (currentView === 'admin') {
     return (
@@ -91,6 +79,8 @@ function MainContent() {
           {currentView === 'account' && <AccountView />}
           {currentView === 'wishlist' && <WishlistView />}
           {currentView === 'about' && <AboutView />}
+          {currentView === 'terms' && <TermsView />}
+          {currentView === 'privacy' && <PrivacyView />}
         </Suspense>
       </main>
 

@@ -34,12 +34,17 @@ export default function HomeView() {
   const [activeSlide, setActiveSlide] = useState(0);
   const [isHeroPaused, setIsHeroPaused] = useState(false);
   const [isMuted, setIsMuted] = useState(true);
+  const [storySlide, setStorySlide] = useState(0);
+  const [isStoryPaused, setIsStoryPaused] = useState(false);
+  const [storyDragOffsetX, setStoryDragOffsetX] = useState(0);
+  const [isStorySwiping, setIsStorySwiping] = useState(false);
   const [favoriteIndex, setFavoriteIndex] = useState(0);
   const [isFavoritePaused, setIsFavoritePaused] = useState(false);
   const [isReviewsTouchPaused, setIsReviewsTouchPaused] = useState(false);
 
   const heroTouchStartRef = useRef(null);
   const heroSwipedRef = useRef(false);
+  const storyTouchStartRef = useRef(null);
   const favoriteTouchStartRef = useRef(null);
   const favoriteSwipedRef = useRef(false);
 
@@ -80,7 +85,7 @@ export default function HomeView() {
     setReviewComment('');
     setIsReviewFormOpen(false);
     setReviewSuccess(
-      res.message || 'Thank you! Your review has been submitted and will appear after moderation.'
+      res.message || 'Thank you! Your review is now live.'
     );
   };
 
@@ -107,6 +112,15 @@ export default function HomeView() {
     }, 4500);
     return () => clearInterval(timer);
   }, [heroBanners.length, isHeroPaused]);
+
+  // Auto-advance Story of SMOL swipeable banners every 6s
+  useEffect(() => {
+    if (isStoryPaused) return;
+    const timer = setInterval(() => {
+      setStorySlide((prev) => (prev + 1) % 4);
+    }, 6000);
+    return () => clearInterval(timer);
+  }, [isStoryPaused]);
 
   const totalHero = heroBanners.length;
   const safeActiveSlide = totalHero > 0 ? activeSlide % totalHero : 0;
@@ -896,9 +910,9 @@ export default function HomeView() {
         </section>
       )}
 
-      {/* 6A. OUR STORY — CREATIVE 4-CHAPTER EDITORIAL SPREAD (Below Featured Spotlight) */}
-      <section className="w-full bg-[#FAF5EE] border-y border-[#EADFCF] py-10 sm:py-16">
-        <div className="px-3 sm:px-6 max-w-6xl mx-auto space-y-7 sm:space-y-10">
+      {/* 6A. OUR STORY — SWIPEABLE 4-BANNER EDITORIAL CAROUSEL (Below Featured Spotlight) */}
+      <section className="w-full bg-[#FAF5EE] border-y border-[#EADFCF] py-10 sm:py-16 overflow-hidden">
+        <div className="px-3 sm:px-6 max-w-6xl mx-auto space-y-6 sm:space-y-8">
           {/* Editorial Header */}
           <div className="text-center space-y-3">
             <div className="flex items-center justify-center gap-3">
@@ -911,204 +925,317 @@ export default function HomeView() {
             <h2 className="font-serif text-3xl sm:text-5xl font-normal text-[#1D1B1A] tracking-tight leading-none">
               {renderEditorialTitle(storeSettings.story_title || 'The Story of *SMOL*')}
             </h2>
-            <div className="hidden sm:flex flex-wrap items-center justify-center gap-2 pt-1">
+
+            {/* Interactive Chapter Tabs */}
+            <div className="flex items-center justify-start sm:justify-center gap-2 pt-1 overflow-x-auto no-scrollbar px-1">
               {[
                 '01 What is SMOL',
                 '02 Why We Started',
                 '03 What Makes Us SMOL',
                 "04 Founder's Note",
-              ].map((chapter) => (
-                <span
+              ].map((chapter, idx) => (
+                <button
                   key={chapter}
-                  className="px-3 py-1 rounded-full bg-white/80 border border-[#E5D6C3] text-[10px] uppercase tracking-[0.16em] text-[#6E5B52]"
+                  type="button"
+                  onClick={() => setStorySlide(idx)}
+                  className={`px-3.5 py-1.5 rounded-full border text-[10px] uppercase tracking-[0.16em] whitespace-nowrap shrink-0 transition ${
+                    storySlide === idx
+                      ? 'bg-[#78182E] border-[#78182E] text-white shadow-xs'
+                      : 'bg-white/85 border-[#E5D6C3] text-[#6E5B52] hover:border-[#78182E]/50 hover:text-[#78182E]'
+                  }`}
                 >
                   {chapter}
-                </span>
+                </button>
               ))}
             </div>
           </div>
 
-          {/* Creative Asymmetric 2x2 Editorial Storyboard */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
-            {/* 01 — WHAT IS SMOL? */}
-            <article className="bg-white border border-[#EADFCF] rounded-2xl p-6 sm:p-8 relative overflow-hidden flex flex-col justify-between shadow-[0_6px_24px_-12px_rgba(120,24,46,0.12)]">
-              <span
-                aria-hidden="true"
-                className="absolute -top-3 right-5 font-serif text-7xl sm:text-8xl text-[#78182E]/[0.06] select-none pointer-events-none"
-              >
-                01
-              </span>
-              <div>
-                <div className="flex items-start justify-between gap-4 relative z-10">
-                  <span className="text-[10px] uppercase tracking-[0.22em] font-semibold text-[#78182E] pt-1">
-                    {storeSettings.story_1_label || '01 — WHAT IS SMOL?'}
-                  </span>
-                  {(storeSettings.story_img_1 || categories[0]?.image || products[0]?.images?.[0]) && (
-                    <div className="w-14 h-16 rounded-t-full rounded-b-lg overflow-hidden border border-[#D4AF7A]/60 shrink-0 bg-[#FAF9F7] shadow-xs">
-                      <img
-                        src={storeSettings.story_img_1 || categories[0]?.image || products[0]?.images?.[0]}
-                        alt="SMOL fine everyday jewellery"
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
-                  )}
-                </div>
-                <h3 className="font-serif text-xl sm:text-2xl text-[#1D1B1A] leading-snug tracking-tight mt-3 mb-3">
-                  {storeSettings.story_1_heading || 'A LITTLE MORE THAN JUST JEWELLERY.'}
-                </h3>
-                <div className="space-y-2.5 text-xs sm:text-[13px] leading-relaxed text-[#5C514B]">
-                  {renderParagraphs(storeSettings.story_1_body, [
-                    'SMOL is for the girls who love the little details. The ones who believe a simple piece of jewellery can make an ordinary day feel special.',
-                    "We bring together everyday style, thoughtful choices and pieces you'll love wearing again and again.",
-                  ])}
-                </div>
-              </div>
-            </article>
-
-            {/* 02 — WHY WE STARTED */}
-            <article className="bg-[#F4EAE0] border border-[#E5D4C3] rounded-2xl p-6 sm:p-8 relative overflow-hidden flex flex-col justify-between">
-              <span
-                aria-hidden="true"
-                className="absolute -top-3 right-5 font-serif text-7xl sm:text-8xl text-[#78182E]/[0.07] select-none pointer-events-none"
-              >
-                02
-              </span>
-              <div>
-                <div className="flex items-center justify-between gap-4 relative z-10">
-                  <span className="text-[10px] uppercase tracking-[0.22em] font-semibold text-[#78182E]">
-                    {storeSettings.story_2_label || '02 — WHY WE STARTED'}
-                  </span>
-                  <div className="w-9 h-9 rounded-full bg-white/80 border border-[#D4AF7A]/50 flex items-center justify-center shrink-0">
-                    <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" aria-hidden="true">
-                      <path
-                        d="M12 20.5C12 20.5 4.5 15.6 4.5 9.8C4.5 7.4 6.4 5.5 8.8 5.5C10.2 5.5 11.4 6.2 12 7.2C12.6 6.2 13.8 5.5 15.2 5.5C17.6 5.5 19.5 7.4 19.5 9.8C19.5 15.6 12 20.5 12 20.5Z"
-                        stroke="#78182E"
-                        strokeWidth="1.5"
-                        strokeLinejoin="round"
-                      />
-                      <path d="M12 2.5V4M18 4L16.8 5.2" stroke="#9F7842" strokeWidth="1.3" strokeLinecap="round" />
-                    </svg>
-                  </div>
-                </div>
-                <h3 className="font-serif text-xl sm:text-2xl text-[#1D1B1A] leading-snug tracking-tight mt-4 mb-3">
-                  {storeSettings.story_2_heading || 'BECAUSE WE BELIEVED THERE COULD BE BETTER.'}
-                </h3>
-                <div className="space-y-3 text-xs sm:text-[13px] leading-relaxed text-[#5C514B]">
-                  {(() => {
-                    const paras =
-                      typeof storeSettings.story_2_body === 'string' && storeSettings.story_2_body.trim()
-                        ? storeSettings.story_2_body.trim().split(/\n{2,}|\r?\n(?=\S)/).filter(Boolean)
-                        : [
-                            "We've all been there. Falling in love with a piece of jewellery, only to think twice about its price or wonder how long it would actually last.",
-                            'SMOL began with a simple wish: to make finding jewellery you love feel easier, happier and more worthwhile.',
-                          ];
-                    const pullQuote =
-                      storeSettings.story_2_quote || 'We wanted to change that little experience.';
-                    return (
-                      <>
-                        {paras[0] && <p>{paras[0]}</p>}
-                        {pullQuote && (
-                          <p className="border-l-2 border-[#78182E] pl-3.5 py-0.5 font-serif italic text-base sm:text-lg text-[#78182E]">
-                            {pullQuote}
-                          </p>
-                        )}
-                        {paras.slice(1).map((para, idx) => (
-                          <p key={idx}>{para}</p>
-                        ))}
-                      </>
-                    );
-                  })()}
-                </div>
-              </div>
-            </article>
-
-            {/* 03 — WHAT MAKES US SMOL? */}
-            <article className="bg-white border border-[#EADFCF] rounded-2xl p-6 sm:p-8 relative overflow-hidden flex flex-col justify-between shadow-[0_6px_24px_-12px_rgba(120,24,46,0.12)]">
-              <span
-                aria-hidden="true"
-                className="absolute -top-3 right-5 font-serif text-7xl sm:text-8xl text-[#78182E]/[0.06] select-none pointer-events-none"
-              >
-                03
-              </span>
-              <div>
-                <div className="flex items-start justify-between gap-4 relative z-10">
-                  <span className="text-[10px] uppercase tracking-[0.22em] font-semibold text-[#78182E] pt-1">
-                    {storeSettings.story_3_label || '03 — WHAT MAKES US SMOL?'}
-                  </span>
-                  {(storeSettings.story_img_2 || categories[2]?.image || products[1]?.images?.[0]) && (
-                    <div className="w-14 h-16 rounded-t-full rounded-b-lg overflow-hidden border border-[#D4AF7A]/60 shrink-0 bg-[#FAF9F7] shadow-xs">
-                      <img
-                        src={storeSettings.story_img_2 || categories[2]?.image || products[1]?.images?.[0]}
-                        alt="Thoughtfully selected SMOL pieces"
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
-                  )}
-                </div>
-                <h3 className="font-serif text-xl sm:text-2xl text-[#1D1B1A] leading-snug tracking-tight mt-3 mb-3">
-                  {storeSettings.story_3_heading || 'LESS COMPROMISE. MORE LOVE.'}
-                </h3>
-                <div className="space-y-2.5 text-xs sm:text-[13px] leading-relaxed text-[#5C514B]">
-                  {renderParagraphs(storeSettings.story_3_body, [
-                    'We believe jewellery should be more than just pretty.',
-                    "It's about thoughtful selections, everyday versatility, lasting quality and prices that feel right.",
-                    'No unnecessary extravagance. Just beautiful pieces chosen with you in mind.',
-                  ])}
-                </div>
-              </div>
-              <div className="mt-4 pt-4 border-t border-[#F0E6D8] flex flex-wrap gap-2">
-                {['Thoughtful Selections', 'Everyday Versatility', 'Lasting Quality'].map((tag) => (
-                  <span
-                    key={tag}
-                    className="px-2.5 py-1 rounded-full bg-[#FAF5EE] border border-[#E5D6C3] text-[10px] font-medium tracking-wide text-[#78182E]"
-                  >
-                    {tag}
-                  </span>
-                ))}
-              </div>
-            </article>
-
-            {/* 04 — THE GIRL BEHIND THE DREAM (Signature Keepsake Note) */}
-            <article className="bg-[#4A0C1D] text-[#FAF5EE] border border-[#D4AF7A]/50 rounded-2xl p-6 sm:p-8 relative overflow-hidden flex flex-col justify-between shadow-[0_14px_34px_-12px_rgba(74,12,29,0.45)]">
+          {/* Swipeable 4-Banner Carousel */}
+          <div
+            className="relative group"
+            onMouseEnter={() => setIsStoryPaused(true)}
+            onMouseLeave={() => setIsStoryPaused(false)}
+          >
+            <div
+              className="overflow-hidden rounded-2xl touch-pan-y select-none shadow-[0_12px_34px_-16px_rgba(74,12,29,0.25)]"
+              onTouchStart={(e) => {
+                setIsStoryPaused(true);
+                setIsStorySwiping(true);
+                setStoryDragOffsetX(0);
+                storyTouchStartRef.current = {
+                  x: e.touches[0].clientX,
+                  y: e.touches[0].clientY,
+                  lockedAxis: null,
+                };
+              }}
+              onTouchMove={(e) => {
+                const start = storyTouchStartRef.current;
+                if (!start || e.touches.length !== 1) return;
+                const dx = e.touches[0].clientX - start.x;
+                const dy = e.touches[0].clientY - start.y;
+                if (!start.lockedAxis && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
+                  start.lockedAxis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+                }
+                if (start.lockedAxis === 'x') {
+                  setStoryDragOffsetX(dx);
+                }
+              }}
+              onTouchEnd={(e) => {
+                const start = storyTouchStartRef.current;
+                storyTouchStartRef.current = null;
+                setIsStorySwiping(false);
+                setStoryDragOffsetX(0);
+                setIsStoryPaused(false);
+                if (!start) return;
+                const dx = e.changedTouches[0].clientX - start.x;
+                if (start.lockedAxis === 'x' && Math.abs(dx) > 40) {
+                  setStorySlide((prev) =>
+                    dx < 0 ? (prev + 1) % 4 : (prev - 1 + 4) % 4
+                  );
+                }
+              }}
+              onTouchCancel={() => {
+                storyTouchStartRef.current = null;
+                setIsStorySwiping(false);
+                setStoryDragOffsetX(0);
+                setIsStoryPaused(false);
+              }}
+            >
               <div
-                aria-hidden="true"
-                className="absolute -bottom-16 -right-16 w-48 h-48 rounded-full bg-[#D4AF7A]/15 blur-2xl pointer-events-none"
-              />
-              <span
-                aria-hidden="true"
-                className="absolute -top-3 right-5 font-serif text-7xl sm:text-8xl text-[#D4AF7A]/10 select-none pointer-events-none"
+                className={`flex w-full ${
+                  isStorySwiping
+                    ? ''
+                    : 'transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]'
+                }`}
+                style={{
+                  transform: `translateX(calc(-${storySlide * 100}% + ${storyDragOffsetX}px))`,
+                }}
               >
-                04
-              </span>
-              <div className="relative z-10">
-                <span className="text-[10px] uppercase tracking-[0.22em] font-semibold text-[#D4AF7A] block">
-                  {storeSettings.story_4_label || '04 — THE GIRL BEHIND THE DREAM'}
-                </span>
-                <h3 className="font-serif text-xl sm:text-2xl text-[#FAF5EE] leading-snug tracking-tight mt-3 mb-3">
-                  {storeSettings.story_4_heading ||
-                    'STARTED WITH A LITTLE FRUSTRATION. GROWN WITH A LOT OF LOVE.'}
-                </h3>
-                <div className="space-y-2.5 text-xs sm:text-[13px] leading-relaxed text-[#F7EDE2]/85">
-                  {renderParagraphs(storeSettings.story_4_body, [
-                    "SMOL began with one girl's wish to find beautiful jewellery without constantly worrying about the price or how long it would last.",
-                    'What started as a personal thought slowly became a dream worth building.',
-                    'Every little detail, every choice and every order carries a part of that dream.',
-                    'Thank you for being here and growing with us.',
-                  ])}
-                </div>
-              </div>
-              <div className="relative z-10 mt-5 pt-4 border-t border-[#D4AF7A]/30 flex items-end justify-between">
-                <div>
-                  <span className="text-xs text-[#E5C99C]/85 italic font-serif block">With love,</span>
-                  <span className="font-serif text-lg sm:text-xl text-[#E5C99C] tracking-wide">
-                    {storeSettings.story_founder_name || 'The Founder, SMOL ♡'}
+                {/* BANNER 01 — WHAT IS SMOL? */}
+                <article className="w-full shrink-0 bg-white border border-[#EADFCF] rounded-2xl p-6 sm:p-10 md:p-12 relative overflow-hidden grid grid-cols-1 md:grid-cols-12 gap-6 items-center min-h-[300px] sm:min-h-[340px]">
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-4 right-6 font-serif text-8xl sm:text-[130px] text-[#78182E]/[0.06] select-none pointer-events-none leading-none"
+                  >
+                    01
                   </span>
-                </div>
-                <span className="text-[10px] uppercase tracking-[0.2em] text-[#D4AF7A]/70">
-                  {storeSettings.story_location || 'Hyderabad'}
-                </span>
+                  <div className="md:col-span-8 space-y-3 relative z-10">
+                    <span className="text-[10px] sm:text-[11px] uppercase tracking-[0.22em] font-semibold text-[#78182E] block">
+                      {storeSettings.story_1_label || '01 — WHAT IS SMOL?'}
+                    </span>
+                    <h3 className="font-serif text-2xl sm:text-3xl md:text-4xl text-[#1D1B1A] leading-tight tracking-tight">
+                      {storeSettings.story_1_heading || 'A LITTLE MORE THAN JUST JEWELLERY.'}
+                    </h3>
+                    <div className="space-y-2.5 text-xs sm:text-sm leading-relaxed text-[#5C514B] max-w-xl">
+                      {renderParagraphs(storeSettings.story_1_body, [
+                        'SMOL is for the girls who love the little details. The ones who believe a simple piece of jewellery can make an ordinary day feel special.',
+                        "We bring together everyday style, thoughtful choices and pieces you'll love wearing again and again.",
+                      ])}
+                    </div>
+                  </div>
+                  {(storeSettings.story_img_1 || categories[0]?.image || products[0]?.images?.[0]) && (
+                    <div className="md:col-span-4 flex justify-center md:justify-end relative z-10">
+                      <div className="w-40 h-44 sm:w-48 sm:h-56 rounded-t-full rounded-b-2xl overflow-hidden border-2 border-[#D4AF7A]/60 bg-[#FAF9F7] shadow-md">
+                        <img
+                          src={storeSettings.story_img_1 || categories[0]?.image || products[0]?.images?.[0]}
+                          alt="SMOL fine everyday jewellery"
+                          draggable={false}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </article>
+
+                {/* BANNER 02 — WHY WE STARTED */}
+                <article className="w-full shrink-0 bg-[#F4EAE0] border border-[#E5D4C3] rounded-2xl p-6 sm:p-10 md:p-12 relative overflow-hidden flex flex-col justify-center min-h-[300px] sm:min-h-[340px]">
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-4 right-6 font-serif text-8xl sm:text-[130px] text-[#78182E]/[0.07] select-none pointer-events-none leading-none"
+                  >
+                    02
+                  </span>
+                  <div className="max-w-3xl space-y-4 relative z-10">
+                    <div className="flex items-center gap-3">
+                      <div className="w-9 h-9 rounded-full bg-white/85 border border-[#D4AF7A]/60 flex items-center justify-center shrink-0">
+                        <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" aria-hidden="true">
+                          <path
+                            d="M12 20.5C12 20.5 4.5 15.6 4.5 9.8C4.5 7.4 6.4 5.5 8.8 5.5C10.2 5.5 11.4 6.2 12 7.2C12.6 6.2 13.8 5.5 15.2 5.5C17.6 5.5 19.5 7.4 19.5 9.8C19.5 15.6 12 20.5 12 20.5Z"
+                            stroke="#78182E"
+                            strokeWidth="1.5"
+                            strokeLinejoin="round"
+                          />
+                          <path d="M12 2.5V4M18 4L16.8 5.2" stroke="#9F7842" strokeWidth="1.3" strokeLinecap="round" />
+                        </svg>
+                      </div>
+                      <span className="text-[10px] sm:text-[11px] uppercase tracking-[0.22em] font-semibold text-[#78182E]">
+                        {storeSettings.story_2_label || '02 — WHY WE STARTED'}
+                      </span>
+                    </div>
+                    <h3 className="font-serif text-2xl sm:text-3xl md:text-4xl text-[#1D1B1A] leading-tight tracking-tight">
+                      {storeSettings.story_2_heading || 'BECAUSE WE BELIEVED THERE COULD BE BETTER.'}
+                    </h3>
+                    <div className="space-y-3 text-xs sm:text-sm leading-relaxed text-[#5C514B]">
+                      {(() => {
+                        const paras =
+                          typeof storeSettings.story_2_body === 'string' && storeSettings.story_2_body.trim()
+                            ? storeSettings.story_2_body.trim().split(/\n{2,}|\r?\n(?=\S)/).filter(Boolean)
+                            : [
+                                "We've all been there. Falling in love with a piece of jewellery, only to think twice about its price or wonder how long it would actually last.",
+                                'SMOL began with a simple wish: to make finding jewellery you love feel easier, happier and more worthwhile.',
+                              ];
+                        const pullQuote =
+                          storeSettings.story_2_quote || 'We wanted to change that little experience.';
+                        return (
+                          <>
+                            {paras[0] && <p>{paras[0]}</p>}
+                            {pullQuote && (
+                              <p className="border-l-2 border-[#78182E] pl-4 py-1 font-serif italic text-lg sm:text-2xl text-[#78182E]">
+                                {pullQuote}
+                              </p>
+                            )}
+                            {paras.slice(1).map((para, idx) => (
+                              <p key={idx}>{para}</p>
+                            ))}
+                          </>
+                        );
+                      })()}
+                    </div>
+                  </div>
+                </article>
+
+                {/* BANNER 03 — WHAT MAKES US SMOL? */}
+                <article className="w-full shrink-0 bg-white border border-[#EADFCF] rounded-2xl p-6 sm:p-10 md:p-12 relative overflow-hidden grid grid-cols-1 md:grid-cols-12 gap-6 items-center min-h-[300px] sm:min-h-[340px]">
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-4 right-6 font-serif text-8xl sm:text-[130px] text-[#78182E]/[0.06] select-none pointer-events-none leading-none"
+                  >
+                    03
+                  </span>
+                  <div className="md:col-span-8 space-y-3 relative z-10">
+                    <span className="text-[10px] sm:text-[11px] uppercase tracking-[0.22em] font-semibold text-[#78182E] block">
+                      {storeSettings.story_3_label || '03 — WHAT MAKES US SMOL?'}
+                    </span>
+                    <h3 className="font-serif text-2xl sm:text-3xl md:text-4xl text-[#1D1B1A] leading-tight tracking-tight">
+                      {storeSettings.story_3_heading || 'LESS COMPROMISE. MORE LOVE.'}
+                    </h3>
+                    <div className="space-y-2.5 text-xs sm:text-sm leading-relaxed text-[#5C514B] max-w-xl">
+                      {renderParagraphs(storeSettings.story_3_body, [
+                        'We believe jewellery should be more than just pretty.',
+                        "It's about thoughtful selections, everyday versatility, lasting quality and prices that feel right.",
+                        'No unnecessary extravagance. Just beautiful pieces chosen with you in mind.',
+                      ])}
+                    </div>
+                    <div className="pt-2 flex flex-wrap gap-2">
+                      {['Thoughtful Selections', 'Everyday Versatility', 'Lasting Quality'].map((tag) => (
+                        <span
+                          key={tag}
+                          className="px-3 py-1 rounded-full bg-[#FAF5EE] border border-[#E5D6C3] text-[10px] sm:text-[11px] font-medium tracking-wide text-[#78182E]"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                  {(storeSettings.story_img_2 || categories[2]?.image || products[1]?.images?.[0]) && (
+                    <div className="md:col-span-4 flex justify-center md:justify-end relative z-10">
+                      <div className="w-40 h-44 sm:w-48 sm:h-56 rounded-t-full rounded-b-2xl overflow-hidden border-2 border-[#D4AF7A]/60 bg-[#FAF9F7] shadow-md">
+                        <img
+                          src={storeSettings.story_img_2 || categories[2]?.image || products[1]?.images?.[0]}
+                          alt="Thoughtfully selected SMOL pieces"
+                          draggable={false}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </article>
+
+                {/* BANNER 04 — THE GIRL BEHIND THE DREAM (Signature Keepsake Note) */}
+                <article className="w-full shrink-0 bg-[#4A0C1D] text-[#FAF5EE] border border-[#D4AF7A]/50 rounded-2xl p-6 sm:p-10 md:p-12 relative overflow-hidden flex flex-col justify-between min-h-[300px] sm:min-h-[340px]">
+                  <div
+                    aria-hidden="true"
+                    className="absolute -bottom-20 -right-20 w-64 h-64 rounded-full bg-[#D4AF7A]/15 blur-3xl pointer-events-none"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-4 right-6 font-serif text-8xl sm:text-[130px] text-[#D4AF7A]/10 select-none pointer-events-none leading-none"
+                  >
+                    04
+                  </span>
+                  <div className="relative z-10 max-w-3xl space-y-3">
+                    <span className="text-[10px] sm:text-[11px] uppercase tracking-[0.22em] font-semibold text-[#D4AF7A] block">
+                      {storeSettings.story_4_label || '04 — THE GIRL BEHIND THE DREAM'}
+                    </span>
+                    <h3 className="font-serif text-2xl sm:text-3xl md:text-4xl text-[#FAF5EE] leading-tight tracking-tight">
+                      {storeSettings.story_4_heading ||
+                        'STARTED WITH A LITTLE FRUSTRATION. GROWN WITH A LOT OF LOVE.'}
+                    </h3>
+                    <div className="space-y-2.5 text-xs sm:text-sm leading-relaxed text-[#F7EDE2]/85">
+                      {renderParagraphs(storeSettings.story_4_body, [
+                        "SMOL began with one girl's wish to find beautiful jewellery without constantly worrying about the price or how long it would last.",
+                        'What started as a personal thought slowly became a dream worth building.',
+                        'Every little detail, every choice and every order carries a part of that dream.',
+                        'Thank you for being here and growing with us.',
+                      ])}
+                    </div>
+                  </div>
+                  <div className="relative z-10 mt-6 pt-4 border-t border-[#D4AF7A]/30 flex items-end justify-between">
+                    <div>
+                      <span className="text-xs sm:text-sm text-[#E5C99C]/85 italic font-serif block">
+                        With love,
+                      </span>
+                      <span className="font-serif text-xl sm:text-2xl text-[#E5C99C] tracking-wide">
+                        {storeSettings.story_founder_name || 'The Founder, SMOL ♡'}
+                      </span>
+                    </div>
+                    <span className="text-[10px] sm:text-[11px] uppercase tracking-[0.22em] text-[#D4AF7A]/75">
+                      {storeSettings.story_location || 'Hyderabad'}
+                    </span>
+                  </div>
+                </article>
               </div>
-            </article>
+            </div>
+
+            {/* Desktop Prev / Next Arrows */}
+            <button
+              type="button"
+              onClick={() => setStorySlide((prev) => (prev - 1 + 4) % 4)}
+              aria-label="Previous story banner"
+              className="hidden sm:flex absolute -left-3 md:-left-5 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-white/95 hover:bg-white text-[#1D1B1A] border border-[#E5D6C3] shadow-md items-center justify-center transition"
+            >
+              <ChevronLeft className="w-5 h-5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setStorySlide((prev) => (prev + 1) % 4)}
+              aria-label="Next story banner"
+              className="hidden sm:flex absolute -right-3 md:-right-5 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-white/95 hover:bg-white text-[#1D1B1A] border border-[#E5D6C3] shadow-md items-center justify-center transition"
+            >
+              <ChevronRight className="w-5 h-5" />
+            </button>
+          </div>
+
+          {/* Diamond / Pill Indicators Centered Below */}
+          <div className="flex flex-col items-center gap-2">
+            <div className="flex items-center justify-center gap-2.5">
+              {[0, 1, 2, 3].map((idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => setStorySlide(idx)}
+                  aria-label={`View story banner ${idx + 1}`}
+                  className={`transition-all rotate-45 ${
+                    storySlide === idx
+                      ? 'w-2.5 h-2.5 bg-[#78182E]'
+                      : 'w-2 h-2 bg-[#D4C5B3] hover:bg-[#78182E]/50'
+                  }`}
+                />
+              ))}
+            </div>
+            <span className="sm:hidden text-[10px] uppercase tracking-[0.2em] text-[#8E7D72]">
+              Swipe to read our story →
+            </span>
           </div>
         </div>
       </section>
@@ -1323,6 +1450,10 @@ export default function HomeView() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-[10px] font-semibold uppercase tracking-[0.16em] text-emerald-700">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              <span>Live</span>
+            </span>
             {reviews.length > 0 && (() => {
               const avgRating = (
                 reviews.reduce((acc, r) => acc + Number(r.rating || 5), 0) / reviews.length

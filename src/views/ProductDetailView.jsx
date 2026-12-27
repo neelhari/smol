@@ -29,8 +29,10 @@ export default function ProductDetailView() {
   const product = selectedProduct;
   const wishlisted = isWishlisted(product.id);
   const images = product.images?.length ? product.images : [];
-  const isOutOfStock =
-    product.stockQuantity !== undefined && Number(product.stockQuantity) <= 0;
+  const hasStockField = product.stockQuantity !== undefined && product.stockQuantity !== null;
+  const availableStock = hasStockField ? Math.max(0, Number(product.stockQuantity)) : Infinity;
+  const isOutOfStock = hasStockField && availableStock <= 0;
+  const isLowStock = hasStockField && availableStock > 0 && availableStock <= 5;
 
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [dragOffsetX, setDragOffsetX] = useState(0);
@@ -375,16 +377,32 @@ export default function ProductDetailView() {
             </div>
           )}
 
-          {/* Quantity Stepper */}
-          <div className="space-y-1.5">
-            <span className="text-xs font-bold text-stone-charcoal uppercase tracking-wider block">
-              Quantity
-            </span>
-            <div className="inline-flex items-center bg-butter/60 border border-warm-cream/80 rounded-xl p-0.5">
+          {/* Quantity Stepper & Stock Availability */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold text-stone-charcoal uppercase tracking-wider block">
+                Quantity
+              </span>
+              {isOutOfStock ? (
+                <span className="text-[11px] font-semibold text-red-700 bg-red-50 border border-red-200 px-2.5 py-0.5 rounded-full">
+                  Out of Stock — Currently unavailable
+                </span>
+              ) : isLowStock ? (
+                <span className="text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full">
+                  Only {availableStock} left in stock
+                </span>
+              ) : hasStockField ? (
+                <span className="text-[11px] font-medium text-emerald-700">
+                  In stock ({availableStock} available)
+                </span>
+              ) : null}
+            </div>
+            <div className={`inline-flex items-center bg-butter/60 border border-warm-cream/80 rounded-xl p-0.5 ${isOutOfStock ? 'opacity-50' : ''}`}>
               <button
                 type="button"
+                disabled={isOutOfStock || quantity <= 1}
                 onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                className="w-7 h-7 rounded-lg flex items-center justify-center text-stone-charcoal hover:bg-white transition"
+                className="w-7 h-7 rounded-lg flex items-center justify-center text-stone-charcoal hover:bg-white transition disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <Minus className="w-3 h-3" />
               </button>
@@ -393,8 +411,17 @@ export default function ProductDetailView() {
               </span>
               <button
                 type="button"
-                onClick={() => setQuantity((q) => q + 1)}
-                className="w-7 h-7 rounded-lg flex items-center justify-center text-stone-charcoal hover:bg-white transition"
+                disabled={isOutOfStock || quantity >= availableStock}
+                onClick={() =>
+                  setQuantity((q) => {
+                    if (q >= availableStock) {
+                      showToast(`Only ${availableStock} left in stock`);
+                      return availableStock;
+                    }
+                    return q + 1;
+                  })
+                }
+                className="w-7 h-7 rounded-lg flex items-center justify-center text-stone-charcoal hover:bg-white transition disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <Plus className="w-3 h-3" />
               </button>

@@ -2261,36 +2261,49 @@ export default function AdminView() {
                             {(() => {
                               const currentStock = Math.max(0, Number(product.stockQuantity ?? 0));
                               const isSavingStock = Boolean(stockSavingIds[product.id]);
-                              const isLow = currentStock <= 20;
+                              const isOut = currentStock === 0;
+                              const isLow = currentStock > 0 && currentStock <= 10;
                               return (
-                                <div className="inline-flex items-center gap-1 rounded-full bg-butter/60 border border-warm-cream px-1.5 py-1">
-                                  <button
-                                    type="button"
-                                    disabled={isSavingStock || currentStock <= 0}
-                                    onClick={() => handleAdjustProductStock(product, -1)}
-                                    aria-label={`Decrease stock for ${product.name}`}
-                                    title="Decrease stock by 1"
-                                    className="w-6 h-6 rounded-full bg-white hover:bg-butter border border-warm-cream text-stone-charcoal flex items-center justify-center transition disabled:opacity-40 disabled:cursor-not-allowed"
-                                  >
-                                    <Minus className="w-3 h-3" />
-                                  </button>
-                                  <span
-                                    className={`min-w-[2.2rem] text-center tabular-nums font-semibold ${
-                                      isLow ? 'text-burgundy font-bold' : 'text-stone-charcoal'
-                                    }`}
-                                  >
-                                    {currentStock}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    disabled={isSavingStock}
-                                    onClick={() => handleAdjustProductStock(product, 1)}
-                                    aria-label={`Increase stock for ${product.name}`}
-                                    title="Increase stock by 1"
-                                    className="w-6 h-6 rounded-full bg-white hover:bg-butter border border-warm-cream text-burgundy flex items-center justify-center transition disabled:opacity-40 disabled:cursor-not-allowed"
-                                  >
-                                    <Plus className="w-3 h-3" />
-                                  </button>
+                                <div className="space-y-1">
+                                  <div className="inline-flex items-center gap-1 rounded-full bg-butter/60 border border-warm-cream px-1.5 py-1">
+                                    <button
+                                      type="button"
+                                      disabled={isSavingStock || currentStock <= 0}
+                                      onClick={() => handleAdjustProductStock(product, -1)}
+                                      aria-label={`Decrease stock for ${product.name}`}
+                                      title="Decrease stock by 1"
+                                      className="w-6 h-6 rounded-full bg-white hover:bg-butter border border-warm-cream text-stone-charcoal flex items-center justify-center transition disabled:opacity-40 disabled:cursor-not-allowed"
+                                    >
+                                      <Minus className="w-3 h-3" />
+                                    </button>
+                                    <span
+                                      className={`min-w-[2.2rem] text-center tabular-nums font-semibold ${
+                                        isOut || isLow ? 'text-burgundy font-bold' : 'text-stone-charcoal'
+                                      }`}
+                                    >
+                                      {currentStock}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      disabled={isSavingStock}
+                                      onClick={() => handleAdjustProductStock(product, 1)}
+                                      aria-label={`Increase stock for ${product.name}`}
+                                      title="Increase stock by 1"
+                                      className="w-6 h-6 rounded-full bg-white hover:bg-butter border border-warm-cream text-burgundy flex items-center justify-center transition disabled:opacity-40 disabled:cursor-not-allowed"
+                                    >
+                                      <Plus className="w-3 h-3" />
+                                    </button>
+                                  </div>
+                                  {isOut && (
+                                    <span className="block text-[9px] font-bold uppercase tracking-wider text-red-700 bg-red-50 border border-red-200 px-1.5 py-0.5 rounded w-fit">
+                                      Out of Stock
+                                    </span>
+                                  )}
+                                  {isLow && (
+                                    <span className="block text-[9px] font-bold uppercase tracking-wider text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded w-fit">
+                                      Low Stock
+                                    </span>
+                                  )}
                                 </div>
                               );
                             })()}

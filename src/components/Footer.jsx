@@ -133,6 +133,22 @@ export default function Footer() {
                       Anti-Tarnish Promise
                     </button>
                   </li>
+                  <li>
+                    <button
+                      onClick={() => setCurrentView('terms')}
+                      className="hover:text-burgundy transition text-left"
+                    >
+                      Terms &amp; Conditions
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      onClick={() => setCurrentView('privacy')}
+                      className="hover:text-burgundy transition text-left"
+                    >
+                      Privacy Policy
+                    </button>
+                  </li>
                 </ul>
               </div>
 
@@ -208,6 +224,23 @@ export default function Footer() {
         {/* Bottom Copyright Row */}
         <div className="pt-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-[11px] text-rustic">
           <p>{storeSettings.footer_copyright || '© 2026 SMOL'}</p>
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={() => setCurrentView('terms')}
+              className="hover:text-burgundy transition"
+            >
+              Terms &amp; Conditions
+            </button>
+            <span aria-hidden="true" className="text-warm-cream">•</span>
+            <button
+              type="button"
+              onClick={() => setCurrentView('privacy')}
+              className="hover:text-burgundy transition"
+            >
+              Privacy Policy
+            </button>
+          </div>
         </div>
       </div>
     </footer>

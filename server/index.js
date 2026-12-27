@@ -2256,7 +2256,7 @@ app.post('/api/reviews', async (req, res) => {
 
     await run(
       `INSERT INTO reviews (id, user_id, customer_name, customer_email, location, rating, title, comment, is_verified, is_approved, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
       [
         reviewId,
         user.id,
@@ -2279,8 +2279,8 @@ app.post('/api/reviews', async (req, res) => {
     );
     res.status(201).json({
       ...created,
-      pendingModeration: true,
-      message: 'Thank you! Your review has been submitted and will appear after moderation.',
+      pendingModeration: false,
+      message: 'Thank you! Your review is now live.',
     });
   } catch (error) {
     return sendServerError(res, 'Create review error', error);
