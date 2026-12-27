@@ -918,26 +918,32 @@ export async function seedDatabaseIfEmpty() {
     }
   }
 
-  // Ensure only the active primary admin account exists (migrates away from legacy bhargavismol@gmail.com)
-  const envAdminEmail = normalizeEmail(process.env.ADMIN_EMAIL || '');
-  const isLegacyAdminEnv = !envAdminEmail || envAdminEmail === 'bhargavismol@gmail.com';
-  const primaryAdminEmail = isLegacyAdminEnv ? 'smolsupport@gmail.com' : envAdminEmail;
-  const primaryAdminPassword =
-    isLegacyAdminEnv || !process.env.ADMIN_PASSWORD
-      ? 'Smol@2026'
-      : String(process.env.ADMIN_PASSWORD);
-
-  await run('DELETE FROM admins WHERE LOWER(email) != ?', [primaryAdminEmail]);
-
-  const existingPrimary = await get('SELECT id FROM admins WHERE LOWER(email) = ?', [
-    primaryAdminEmail,
-  ]);
-  if (!existingPrimary) {
+  // One-time migration: replace all old admins strictly with smolsupport@gmail.com / Smol@2026
+  const adminMigRow = await get(
+    "SELECT value FROM store_settings WHERE `key` = '_internal_admin_migration_smolsupport_v1'"
+  );
+  if (!adminMigRow) {
+    await run('DELETE FROM admins');
     await run(
       `INSERT INTO admins (id, name, email, password_hash, role) VALUES (?, ?, ?, ?, 'admin')`,
-      ['admin-primary', 'SMOL Store Owner', primaryAdminEmail, hashPassword(primaryAdminPassword)]
+      ['admin-primary', 'SMOL Store Owner', 'smolsupport@gmail.com', hashPassword('Smol@2026')]
     );
-    console.log(`Synced primary admin account: ${primaryAdminEmail}`);
+    await run('REPLACE INTO store_settings (`key`, value) VALUES (?, ?)', [
+      '_internal_admin_migration_smolsupport_v1',
+      'done',
+    ]);
+    console.log('Migrated primary admin account to smolsupport@gmail.com');
+  } else {
+    const adminCountRow = await get('SELECT COUNT(*) as count FROM admins');
+    if (Number(adminCountRow?.count || 0) === 0) {
+      const adminEmail = normalizeEmail(process.env.ADMIN_EMAIL || 'smolsupport@gmail.com');
+      const adminPassword = String(process.env.ADMIN_PASSWORD || 'Smol@2026');
+      await run(
+        `INSERT INTO admins (id, name, email, password_hash, role) VALUES (?, ?, ?, ?, 'admin')`,
+        ['admin-primary', 'SMOL Store Owner', adminEmail, hashPassword(adminPassword)]
+      );
+      console.log(`Seeded primary admin account: ${adminEmail}`);
+    }
   }
 
   // Persist a strong server signing secret in DB when AUTH_SECRET env var is omitted
