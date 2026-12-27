@@ -768,7 +768,21 @@ app.post('/api/products', requireAdmin, async (req, res) => {
       return res.status(400).json({ error: 'Valid product name and positive price are required' });
     }
 
-    const id = cleanName.toLowerCase().replace(/[^a-z0-9]/g, '-') + '-' + Math.round(Math.random() * 1000);
+    const baseSlug =
+      cleanName
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'piece';
+    let id = baseSlug;
+    let suffix = 2;
+    while (await get('SELECT id FROM products WHERE id = ?', [id])) {
+      if (suffix > 20) {
+        id = `${baseSlug}-${Date.now().toString(36)}`;
+        break;
+      }
+      id = `${baseSlug}-${suffix}`;
+      suffix += 1;
+    }
 
     await run(
       `INSERT INTO products (

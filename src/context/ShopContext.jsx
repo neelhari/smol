@@ -93,6 +93,15 @@ function buildPathForRoute(view, opts = {}) {
   }
 }
 
+function scrollToPageTop() {
+  if (typeof window === 'undefined') return;
+  if (window.__smolLenis && typeof window.__smolLenis.scrollTo === 'function') {
+    window.__smolLenis.scrollTo(0, { immediate: true });
+  } else {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }
+}
+
 function pushRouteUrl(path, replace = false) {
   if (typeof window === 'undefined' || !window.history) return;
   const target = path || '/';
@@ -126,10 +135,10 @@ const ShopContext = createContext();
 function getInitialRoute() {
   return typeof window !== 'undefined'
     ? parseLocationToRoute(
-        window.location.pathname,
-        window.location.search,
-        window.location.hash
-      )
+      window.location.pathname,
+      window.location.search,
+      window.location.hash
+    )
     : { view: 'home' };
 }
 
@@ -228,7 +237,7 @@ export function ShopProvider({ children }) {
         setShowSplash(false);
       }
       setCurrentView(route.view);
-      window.scrollTo({ top: 0, behavior: 'auto' });
+      scrollToPageTop();
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -661,14 +670,14 @@ export function ShopProvider({ children }) {
     setSelectedProduct(product);
     setCurrentView('product');
     pushRouteUrl(buildPathForRoute('product', { productId: product.id }));
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollToPageTop();
   }, []);
 
   const navigateToCategory = useCallback((catId = 'rings') => {
     setActiveCategory(catId);
     setCurrentView('category');
     pushRouteUrl(buildPathForRoute('category', { categoryId: catId }));
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollToPageTop();
   }, []);
 
   const navigateTo = useCallback((view) => {
@@ -677,21 +686,21 @@ export function ShopProvider({ children }) {
     }
     setCurrentView(view);
     pushRouteUrl(buildPathForRoute(view));
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollToPageTop();
   }, []);
 
   const requireAuthForCheckout = useCallback(() => {
     if (user) {
       setCurrentView('checkout');
       pushRouteUrl(buildPathForRoute('checkout'));
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      scrollToPageTop();
       return true;
     }
     setPostAuthView('checkout');
     showToast('Please sign in or create an account to continue to checkout');
     setCurrentView('account');
     pushRouteUrl(buildPathForRoute('account'));
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollToPageTop();
     return false;
   }, [user, showToast]);
 

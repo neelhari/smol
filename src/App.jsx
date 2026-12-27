@@ -4,6 +4,7 @@ import Navbar from './components/Navbar';
 import MobileBottomNav from './components/MobileBottomNav';
 import Footer from './components/Footer';
 import SplashScreen from './components/SplashScreen';
+import SmoothScroll from './components/SmoothScroll';
 import HomeView from './views/HomeView';
 
 const CategoryView = lazy(() => import('./views/CategoryView'));
@@ -56,6 +57,7 @@ function MainContent() {
 
   return (
     <div className="min-h-screen flex flex-col bg-white text-stone-charcoal selection:bg-burgundy selection:text-white">
+      <SmoothScroll />
       {/* Splash Screen from Database Settings */}
       {showSplash && splashEnabled && (
         <SplashScreen

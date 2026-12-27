@@ -4,14 +4,13 @@
 
 @layer base {
   html {
-    scroll-behavior: smooth;
     -webkit-tap-highlight-color: transparent;
   }
   
   body {
     background-color: #FFFFFF;
     color: #1D1B1A;
-    overflow-x: hidden;
+    overflow-x: clip;
   }
 
   h1, h2, h3, .font-serif {
@@ -73,6 +72,7 @@
 .animate-smol-marquee {
   display: flex;
   width: max-content;
+  will-change: transform;
   animation: smol-marquee 42s linear infinite;
 }
 

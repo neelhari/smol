@@ -45,6 +45,7 @@ export default function HomeView() {
   const heroTouchStartRef = useRef(null);
   const heroSwipedRef = useRef(false);
   const storyTouchStartRef = useRef(null);
+  const storyMouseStartRef = useRef(null);
   const favoriteTouchStartRef = useRef(null);
   const favoriteSwipedRef = useRef(false);
 
@@ -957,7 +958,36 @@ export default function HomeView() {
             onMouseLeave={() => setIsStoryPaused(false)}
           >
             <div
-              className="overflow-hidden rounded-2xl touch-pan-y select-none shadow-[0_12px_34px_-16px_rgba(74,12,29,0.25)]"
+              className="overflow-hidden rounded-2xl touch-pan-y select-none cursor-grab active:cursor-grabbing shadow-[0_12px_34px_-16px_rgba(74,12,29,0.25)]"
+              onMouseDown={(e) => {
+                if (e.button !== 0) return;
+                setIsStoryPaused(true);
+                setIsStorySwiping(true);
+                setStoryDragOffsetX(0);
+                storyMouseStartRef.current = e.clientX;
+              }}
+              onMouseMove={(e) => {
+                if (storyMouseStartRef.current === null) return;
+                setStoryDragOffsetX(e.clientX - storyMouseStartRef.current);
+              }}
+              onMouseUp={(e) => {
+                if (storyMouseStartRef.current === null) return;
+                const dx = e.clientX - storyMouseStartRef.current;
+                storyMouseStartRef.current = null;
+                setIsStorySwiping(false);
+                setStoryDragOffsetX(0);
+                if (Math.abs(dx) > 55) {
+                  setStorySlide((prev) =>
+                    dx < 0 ? (prev + 1) % 4 : (prev - 1 + 4) % 4
+                  );
+                }
+              }}
+              onMouseLeave={() => {
+                if (storyMouseStartRef.current === null) return;
+                storyMouseStartRef.current = null;
+                setIsStorySwiping(false);
+                setStoryDragOffsetX(0);
+              }}
               onTouchStart={(e) => {
                 setIsStoryPaused(true);
                 setIsStorySwiping(true);
