@@ -918,16 +918,26 @@ export async function seedDatabaseIfEmpty() {
     }
   }
 
-  // Ensure initial admin account exists
-  const adminCountRow = await get('SELECT COUNT(*) as count FROM admins');
-  if (Number(adminCountRow?.count || 0) === 0) {
-    const adminEmail = normalizeEmail(process.env.ADMIN_EMAIL || 'bhargavismol@gmail.com');
-    const adminPassword = String(process.env.ADMIN_PASSWORD || 'SmolAdmin@2026');
+  // Ensure only the active primary admin account exists (migrates away from legacy bhargavismol@gmail.com)
+  const envAdminEmail = normalizeEmail(process.env.ADMIN_EMAIL || '');
+  const isLegacyAdminEnv = !envAdminEmail || envAdminEmail === 'bhargavismol@gmail.com';
+  const primaryAdminEmail = isLegacyAdminEnv ? 'smolsupport@gmail.com' : envAdminEmail;
+  const primaryAdminPassword =
+    isLegacyAdminEnv || !process.env.ADMIN_PASSWORD
+      ? 'Smol@2026'
+      : String(process.env.ADMIN_PASSWORD);
+
+  await run('DELETE FROM admins WHERE LOWER(email) != ?', [primaryAdminEmail]);
+
+  const existingPrimary = await get('SELECT id FROM admins WHERE LOWER(email) = ?', [
+    primaryAdminEmail,
+  ]);
+  if (!existingPrimary) {
     await run(
       `INSERT INTO admins (id, name, email, password_hash, role) VALUES (?, ?, ?, ?, 'admin')`,
-      ['admin-primary', 'SMOL Store Owner', adminEmail, hashPassword(adminPassword)]
+      ['admin-primary', 'SMOL Store Owner', primaryAdminEmail, hashPassword(primaryAdminPassword)]
     );
-    console.log(`Seeded primary admin account: ${adminEmail}`);
+    console.log(`Synced primary admin account: ${primaryAdminEmail}`);
   }
 
   // Persist a strong server signing secret in DB when AUTH_SECRET env var is omitted
