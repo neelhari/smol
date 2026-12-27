@@ -119,24 +119,14 @@ export default function CategoryView() {
         </span>
       </nav>
 
-      {/* 1. UPLOADABLE IMAGE BANNER (Same size as previous category header card) */}
-      <div className="relative w-full h-[168px] sm:h-[195px] rounded-3xl overflow-hidden border border-warm-cream/80 shadow-soft bg-stone-charcoal">
+      {/* 1. UPLOADABLE IMAGE BANNER (Pure unobstructed image — no dark overlay or text effect) */}
+      <h1 className="sr-only">{currentCategoryData.name}</h1>
+      <div className="relative w-full h-[168px] sm:h-[195px] rounded-3xl overflow-hidden border border-warm-cream/80 shadow-soft bg-white">
         <img
           src={categoryBanner?.image || currentCategoryData.image}
           alt={categoryBanner?.title || currentCategoryData.name}
           className="w-full h-full object-cover object-center"
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-stone-charcoal/80 via-stone-charcoal/35 to-transparent flex flex-col justify-end p-5 sm:p-7">
-          <span className="text-[10px] uppercase tracking-[0.22em] text-golden font-medium block mb-0.5">
-            {categoryBanner?.badge || 'The Collection'}
-          </span>
-          <h1 className="font-serif text-3xl sm:text-4xl font-normal text-white tracking-tight leading-none">
-            {currentCategoryData.name}
-          </h1>
-          <p className="text-[11px] sm:text-xs text-soft-cream/85 mt-1.5 line-clamp-1 max-w-md">
-            {categoryBanner?.subtitle || currentCategoryData.description}
-          </p>
-        </div>
       </div>
 
       {/* 1B. QUICK-SWITCH CATEGORY PILLS */}
