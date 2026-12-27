@@ -581,10 +581,39 @@ export default function AdminView() {
     }
   };
 
-  // Shared single-file uploader returning media URL
+  // Detect iPhone HEIC/HEIF photos by extension, MIME type, or MP4/ISOBMFF ftyp header
+  const isHeicFile = async (file) => {
+    const name = String(file?.name || '').toLowerCase();
+    const mime = String(file?.type || '').toLowerCase();
+    if (/\.(heic|heif)$/i.test(name) || /heic|heif/.test(mime)) return true;
+    try {
+      const header = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+      const sig = String.fromCharCode(...header.slice(4, 12));
+      return /^ftyp(heic|heix|hevc|hevx|heim|heis|hevm|hevs|mif1|msf1)/.test(sig);
+    } catch {
+      return false;
+    }
+  };
+
+  // Shared single-file uploader returning media URL (auto-converts iPhone HEIC/HEIF to JPEG)
   const uploadFileToServer = async (file) => {
+    let uploadTarget = file;
+    if (await isHeicFile(file)) {
+      showToast('Converting iPhone HEIC photo...');
+      const heicMod = await import('heic2any');
+      const heic2any = heicMod.default || heicMod;
+      const converted = await heic2any({
+        blob: file,
+        toType: 'image/jpeg',
+        quality: 0.92,
+      });
+      const jpegBlob = Array.isArray(converted) ? converted[0] : converted;
+      const cleanName = `${String(file.name || 'photo').replace(/\.(heic|heif)$/i, '')}.jpg`;
+      uploadTarget = new File([jpegBlob], cleanName, { type: 'image/jpeg' });
+    }
+
     const formData = new FormData();
-    formData.append('image', file);
+    formData.append('image', uploadTarget);
     const res = await adminFetch('/api/upload', {
       method: 'POST',
       body: formData,
@@ -2128,7 +2157,7 @@ export default function AdminView() {
                       <span>{uploadingImage ? 'Uploading...' : 'Upload'}</span>
                       <input
                         type="file"
-                        accept="image/*"
+                        accept="image/*,.heic,.heif"
                         className="hidden"
                         onChange={(e) =>
                           handleFileUpload(e, (url) =>
@@ -3429,7 +3458,7 @@ export default function AdminView() {
                     <span>{uploadingImage ? 'Uploading...' : 'Upload'}</span>
                     <input
                       type="file"
-                      accept={editingBanner.type === 'hero' ? 'image/*,video/*' : 'image/*'}
+                      accept={editingBanner.type === 'hero' ? 'image/*,.heic,.heif,video/*' : 'image/*,.heic,.heif'}
                       className="hidden"
                       onChange={(e) =>
                         handleFileUpload(e, (url) =>
@@ -3548,7 +3577,7 @@ export default function AdminView() {
                     <span>{uploadingImage ? 'Uploading...' : 'Upload'}</span>
                     <input
                       type="file"
-                      accept="image/*"
+                      accept="image/*,.heic,.heif"
                       className="hidden"
                       onChange={(e) =>
                         handleFileUpload(e, (url) =>
@@ -3916,7 +3945,7 @@ export default function AdminView() {
                   <span>{uploadingImage ? 'Uploading...' : 'Upload Image File(s)'}</span>
                   <input
                     type="file"
-                    accept="image/*"
+                    accept="image/*,.heic,.heif"
                     multiple
                     className="hidden"
                     onChange={(e) =>
@@ -4105,7 +4134,7 @@ export default function AdminView() {
                   <span>{uploadingImage ? 'Uploading...' : 'Upload Photo(s) from Device'}</span>
                   <input
                     type="file"
-                    accept="image/*"
+                    accept="image/*,.heic,.heif"
                     multiple
                     className="hidden"
                     onChange={(e) =>
