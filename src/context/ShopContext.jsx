@@ -33,13 +33,28 @@ function parseLocationToRoute(pathname = '/', search = '', hash = '') {
   if (lower === '/checkout') {
     return { view: 'checkout' };
   }
-  if (lower === '/account' || lower === '/login' || lower === '/signin' || lower === '/register') {
-    return { view: 'account' };
+  if (lower === '/myorders' || lower === '/my-orders' || lower === '/orders') {
+    return { view: 'account', accountSection: 'orders' };
+  }
+  if (lower === '/myaddress' || lower === '/my-address' || lower === '/addresses') {
+    return { view: 'account', accountSection: 'address' };
+  }
+  if (lower === '/profile' || lower === '/account/settings') {
+    return { view: 'account', accountSection: 'settings' };
+  }
+  if (
+    lower === '/account' ||
+    lower === '/login' ||
+    lower === '/signin' ||
+    lower === '/register' ||
+    lower === '/signup'
+  ) {
+    return { view: 'account', accountSection: null };
   }
   if (lower === '/wishlist') {
     return { view: 'wishlist' };
   }
-  if (lower === '/about' || lower === '/about-us') {
+  if (lower === '/aboutus' || lower === '/about' || lower === '/about-us') {
     return { view: 'about' };
   }
   if (lower === '/terms-and-conditions' || lower === '/terms') {
@@ -48,16 +63,23 @@ function parseLocationToRoute(pathname = '/', search = '', hash = '') {
   if (lower === '/privacy-policy' || lower === '/privacy') {
     return { view: 'privacy' };
   }
-  if (lower === '/shop' || lower === '/categories') {
+  if (lower === '/categories' || lower === '/shop') {
     return { view: 'category', categoryId: 'all' };
   }
+  if (lower.startsWith('/categories/')) {
+    const id = decodeURIComponent(cleanPath.slice('/categories/'.length)).trim() || 'all';
+    return { view: 'category', categoryId: id };
+  }
   if (lower.startsWith('/category/')) {
-    const id = decodeURIComponent(cleanPath.slice('/category/'.length)).trim() || 'rings';
+    const id = decodeURIComponent(cleanPath.slice('/category/'.length)).trim() || 'all';
     return { view: 'category', categoryId: id };
   }
   if (lower.startsWith('/product/')) {
     const id = decodeURIComponent(cleanPath.slice('/product/'.length)).trim();
     if (id) return { view: 'product', productId: id };
+  }
+  if (lower === '/home' || lower === '/') {
+    return { view: 'home' };
   }
   return { view: 'home' };
 }
@@ -65,17 +87,20 @@ function parseLocationToRoute(pathname = '/', search = '', hash = '') {
 function buildPathForRoute(view, opts = {}) {
   switch (view) {
     case 'home':
-      return '/';
+      return '/home';
     case 'cart':
       return '/cart';
     case 'checkout':
       return '/checkout';
     case 'account':
+      if (opts.accountSection === 'orders') return '/myorders';
+      if (opts.accountSection === 'address') return '/myaddress';
+      if (opts.accountSection === 'settings') return '/profile';
       return '/account';
     case 'wishlist':
       return '/wishlist';
     case 'about':
-      return '/about';
+      return '/aboutus';
     case 'terms':
       return '/terms-and-conditions';
     case 'privacy':
@@ -84,12 +109,12 @@ function buildPathForRoute(view, opts = {}) {
       return '/admin';
     case 'category':
       return opts.categoryId && opts.categoryId !== 'all'
-        ? `/category/${encodeURIComponent(opts.categoryId)}`
-        : '/shop';
+        ? `/categories/${encodeURIComponent(opts.categoryId)}`
+        : '/categories';
     case 'product':
-      return opts.productId ? `/product/${encodeURIComponent(opts.productId)}` : '/';
+      return opts.productId ? `/product/${encodeURIComponent(opts.productId)}` : '/home';
     default:
-      return '/';
+      return '/home';
   }
 }
 
@@ -145,7 +170,8 @@ function getInitialRoute() {
 export function ShopProvider({ children }) {
   // Navigation State (synced with browser URL via lazy initializers)
   const [currentView, setCurrentView] = useState(() => getInitialRoute().view); // home | category | product | cart | checkout | account | wishlist | about | terms | privacy | admin
-  const [activeCategory, setActiveCategory] = useState(() => getInitialRoute().categoryId || 'rings');
+  const [accountSection, setAccountSectionState] = useState(() => getInitialRoute().accountSection || null);
+  const [activeCategory, setActiveCategory] = useState(() => getInitialRoute().categoryId || 'all');
   const [selectedProduct, setSelectedProduct] = useState(() => {
     const r = getInitialRoute();
     if (r.view === 'product' && r.productId) {
@@ -177,8 +203,11 @@ export function ShopProvider({ children }) {
   const [wishlist, setWishlist] = useState(() => readStoredList('smol_wishlist_v1'));
   const [cart, setCart] = useState(() => readStoredList('smol_cart_v1'));
   const [appliedCoupon, setAppliedCoupon] = useState(null);
-  const [selectedAddressId, setSelectedAddressId] = useState('');
-  const [userAddresses, setUserAddresses] = useState([]);
+  const [selectedAddressId, setSelectedAddressId] = useState(() => {
+    const saved = readStoredList('smol_addresses_v1');
+    return saved[0]?.id || '';
+  });
+  const [userAddresses, setUserAddresses] = useState(() => readStoredList('smol_addresses_v1'));
 
   // Customer Authentication State (backed by HttpOnly cookie)
   const [user, setUser] = useState(null);
@@ -211,10 +240,16 @@ export function ShopProvider({ children }) {
     if (typeof document === 'undefined') return;
     if (currentView === 'product' && selectedProduct?.name) {
       document.title = `${selectedProduct.name} — SMOL`;
+    } else if (currentView === 'account' && accountSection === 'orders') {
+      document.title = 'My Orders — SMOL';
+    } else if (currentView === 'account' && accountSection === 'address') {
+      document.title = 'My Address — SMOL';
+    } else if (currentView === 'account' && accountSection === 'settings') {
+      document.title = 'Profile Settings — SMOL';
     } else {
       document.title = VIEW_TITLES[currentView] || 'SMOL — Beauty Beyond Trends';
     }
-  }, [currentView, selectedProduct]);
+  }, [currentView, selectedProduct, accountSection]);
 
   // Listen to browser Back / Forward buttons
   useEffect(() => {
@@ -233,6 +268,11 @@ export function ShopProvider({ children }) {
         if (match) setSelectedProduct(match);
         else pendingProductIdRef.current = route.productId;
       }
+      if (route.view === 'account') {
+        setAccountSectionState(route.accountSection || null);
+      } else {
+        setAccountSectionState(null);
+      }
       if (route.view !== 'home') {
         setShowSplash(false);
       }
@@ -242,6 +282,14 @@ export function ShopProvider({ children }) {
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('smol_addresses_v1', JSON.stringify(userAddresses));
+    } catch {
+      // ignore storage errors
+    }
+  }, [userAddresses]);
 
   useEffect(() => {
     try {
@@ -680,9 +728,27 @@ export function ShopProvider({ children }) {
     scrollToPageTop();
   }, []);
 
+  const navigateToAccountSection = useCallback((section = null) => {
+    setShowSplash(false);
+    setCurrentView('account');
+    setAccountSectionState(section || null);
+    pushRouteUrl(buildPathForRoute('account', { accountSection: section || null }));
+    scrollToPageTop();
+  }, []);
+
   const navigateTo = useCallback((view) => {
     if (view !== 'home') {
       setShowSplash(false);
+    }
+    if (view === 'category') {
+      setActiveCategory('all');
+      setCurrentView('category');
+      pushRouteUrl(buildPathForRoute('category', { categoryId: 'all' }));
+      scrollToPageTop();
+      return;
+    }
+    if (view === 'account') {
+      setAccountSectionState(null);
     }
     setCurrentView(view);
     pushRouteUrl(buildPathForRoute(view));
@@ -698,6 +764,7 @@ export function ShopProvider({ children }) {
     }
     setPostAuthView('checkout');
     showToast('Please sign in or create an account to continue to checkout');
+    setAccountSectionState(null);
     setCurrentView('account');
     pushRouteUrl(buildPathForRoute('account'));
     scrollToPageTop();
@@ -906,6 +973,8 @@ export function ShopProvider({ children }) {
       value={{
         currentView,
         setCurrentView: navigateTo,
+        accountSection,
+        setAccountSection: navigateToAccountSection,
         postAuthView,
         setPostAuthView,
         requireAuthForCheckout,

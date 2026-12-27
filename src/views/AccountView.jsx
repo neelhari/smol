@@ -18,6 +18,8 @@ import {
   ArrowLeft,
   CheckCircle2,
   AlertCircle,
+  Plus,
+  Trash2,
 } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 
@@ -26,9 +28,15 @@ export default function AccountView() {
     user,
     authLoading,
     userOrders,
+    userAddresses,
+    setUserAddresses,
+    selectedAddressId,
+    setSelectedAddressId,
     coupons,
     storeSettings,
     setCurrentView,
+    accountSection,
+    setAccountSection,
     postAuthView,
     setPostAuthView,
     wishlist,
@@ -69,12 +77,63 @@ export default function AccountView() {
   const [showForgotConfirmPass, setShowForgotConfirmPass] = useState(false);
   const [forgotInfo, setForgotInfo] = useState('');
 
-  // Signed-in UI state
-  const [activeSection, setActiveSection] = useState(null); // 'orders' | 'settings' | null
-  const [profileName, setProfileName] = useState('');
-  const [profilePhone, setProfilePhone] = useState('');
+  // Signed-in UI state (synced with /myorders, /myaddress, /profile URL slugs)
+  const activeSection = accountSection;
+  const setActiveSection = setAccountSection;
+  const [profileName, setProfileName] = useState(user?.name || '');
+  const [profilePhone, setProfilePhone] = useState(user?.phone || '');
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileError, setProfileError] = useState('');
+
+  // Saved address form state (/myaddress)
+  const [addrType, setAddrType] = useState('Home');
+  const [addrLine1, setAddrLine1] = useState('');
+  const [addrCity, setAddrCity] = useState('');
+  const [addrState, setAddrState] = useState('Telangana');
+  const [addrPincode, setAddrPincode] = useState('');
+  const [addrError, setAddrError] = useState('');
+
+  const handleAddAddress = (e) => {
+    e.preventDefault();
+    setAddrError('');
+    const cleanLine1 = addrLine1.trim();
+    const cleanCity = addrCity.trim();
+    const cleanState = addrState.trim() || 'Telangana';
+    const cleanPin = addrPincode.replace(/\D/g, '');
+    if (!cleanLine1 || !cleanCity) {
+      setAddrError('Please enter your street address and city.');
+      return;
+    }
+    if (cleanPin.length !== 6) {
+      setAddrError('Please enter a valid 6-digit pincode.');
+      return;
+    }
+    const newAddr = {
+      id: `addr-${Date.now()}`,
+      type: addrType,
+      line1: cleanLine1,
+      city: cleanCity,
+      state: cleanState,
+      pincode: cleanPin,
+    };
+    setUserAddresses((prev) => [newAddr, ...prev]);
+    setSelectedAddressId(newAddr.id);
+    setAddrLine1('');
+    setAddrCity('');
+    setAddrPincode('');
+    showToast(`${addrType} address saved!`);
+  };
+
+  const handleDeleteAddress = (id) => {
+    setUserAddresses((prev) => {
+      const next = prev.filter((a) => a.id !== id);
+      if (selectedAddressId === id) {
+        setSelectedAddressId(next[0]?.id || '');
+      }
+      return next;
+    });
+    showToast('Address removed');
+  };
 
   const activeCoupons = (coupons || []).filter((c) => c.is_active);
 
@@ -675,7 +734,7 @@ export default function AccountView() {
       title: 'My Orders',
       subtitle: `${userOrders.length} ${userOrders.length === 1 ? 'order' : 'orders'} placed`,
       icon: Package,
-      action: () => setActiveSection((prev) => (prev === 'orders' ? null : 'orders')),
+      action: () => setActiveSection(activeSection === 'orders' ? null : 'orders'),
     },
     {
       id: 'wishlist',
@@ -686,10 +745,13 @@ export default function AccountView() {
     },
     {
       id: 'addresses',
-      title: 'Checkout & Delivery',
-      subtitle: 'Proceed to delivery details',
+      title: 'My Address',
+      subtitle:
+        userAddresses.length > 0
+          ? `${userAddresses.length} saved ${userAddresses.length === 1 ? 'address' : 'addresses'}`
+          : 'Add delivery address',
       icon: MapPin,
-      action: () => setCurrentView('checkout'),
+      action: () => setActiveSection(activeSection === 'address' ? null : 'address'),
     },
     {
       id: 'offers',
@@ -798,6 +860,148 @@ export default function AccountView() {
               </div>
             ))
           )}
+        </div>
+      )}
+
+      {/* My Address Drawer (/myaddress) */}
+      {activeSection === 'address' && (
+        <div className="bg-white rounded-3xl p-5 border border-warm-cream/80 shadow-soft space-y-4">
+          <div className="flex items-center justify-between pb-2 border-b border-warm-cream">
+            <h3 className="font-serif text-base font-bold text-stone-charcoal">My Addresses</h3>
+            <button
+              type="button"
+              onClick={() => setActiveSection(null)}
+              className="text-xs text-burgundy font-semibold"
+            >
+              Close
+            </button>
+          </div>
+
+          {userAddresses.length > 0 ? (
+            <div className="space-y-2.5">
+              {userAddresses.map((addr) => {
+                const isSelected = selectedAddressId === addr.id;
+                return (
+                  <div
+                    key={addr.id}
+                    className={`p-3.5 rounded-2xl border space-y-2 text-xs ${
+                      isSelected
+                        ? 'bg-butter/50 border-burgundy/50'
+                        : 'bg-butter/25 border-warm-cream'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="px-2.5 py-0.5 rounded-full bg-burgundy/10 text-burgundy text-[10px] font-bold uppercase tracking-wider">
+                        {addr.type}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteAddress(addr.id)}
+                        className="text-rustic hover:text-red-700 p-1 rounded-lg transition"
+                        aria-label="Delete address"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <p className="text-stone-charcoal font-medium leading-relaxed">
+                      {addr.line1}
+                    </p>
+                    <p className="text-[11px] text-rustic">
+                      {addr.city}, {addr.state} — {addr.pincode}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedAddressId(addr.id);
+                        setCurrentView('checkout');
+                      }}
+                      className="text-[11px] font-semibold text-burgundy hover:underline"
+                    >
+                      Use at Checkout →
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-xs text-rustic py-2 text-center">
+              No saved addresses yet. Add your delivery address below for faster checkout.
+            </p>
+          )}
+
+          <form onSubmit={handleAddAddress} className="pt-3 border-t border-warm-cream/80 space-y-3">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-rustic flex items-center gap-1">
+              <Plus className="w-3.5 h-3.5 text-burgundy" />
+              <span>Add New Address</span>
+            </span>
+
+            {addrError && (
+              <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs">
+                {addrError}
+              </div>
+            )}
+
+            <div className="flex items-center gap-2">
+              {['Home', 'Work', 'Other'].map((type) => (
+                <button
+                  key={type}
+                  type="button"
+                  onClick={() => setAddrType(type)}
+                  className={`px-3 py-1 rounded-full text-[11px] font-semibold border transition ${
+                    addrType === type
+                      ? 'bg-burgundy border-burgundy text-white'
+                      : 'bg-butter/40 border-warm-cream text-rustic hover:border-burgundy/50'
+                  }`}
+                >
+                  {type}
+                </button>
+              ))}
+            </div>
+
+            <input
+              type="text"
+              required
+              value={addrLine1}
+              onChange={(e) => setAddrLine1(e.target.value)}
+              placeholder="House No., Building, Street / Area"
+              className="w-full bg-butter/60 border border-warm-cream rounded-xl px-3.5 py-2.5 text-sm text-stone-charcoal outline-none focus:border-burgundy focus:bg-white"
+            />
+            <div className="grid grid-cols-2 gap-2.5">
+              <input
+                type="text"
+                required
+                value={addrCity}
+                onChange={(e) => setAddrCity(e.target.value)}
+                placeholder="City"
+                className="w-full bg-butter/60 border border-warm-cream rounded-xl px-3.5 py-2.5 text-sm text-stone-charcoal outline-none focus:border-burgundy focus:bg-white"
+              />
+              <input
+                type="text"
+                required
+                value={addrState}
+                onChange={(e) => setAddrState(e.target.value)}
+                placeholder="State"
+                className="w-full bg-butter/60 border border-warm-cream rounded-xl px-3.5 py-2.5 text-sm text-stone-charcoal outline-none focus:border-burgundy focus:bg-white"
+              />
+            </div>
+            <input
+              type="text"
+              inputMode="numeric"
+              required
+              maxLength={6}
+              value={addrPincode}
+              onChange={(e) => setAddrPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              placeholder="6-digit Pincode"
+              className="w-full bg-butter/60 border border-warm-cream rounded-xl px-3.5 py-2.5 text-sm text-stone-charcoal outline-none focus:border-burgundy focus:bg-white"
+            />
+
+            <button
+              type="submit"
+              className="w-full py-3 rounded-2xl bg-burgundy hover:bg-burgundy-hover text-white text-xs font-semibold uppercase tracking-[0.18em] transition"
+            >
+              Save Address
+            </button>
+          </form>
         </div>
       )}
 
