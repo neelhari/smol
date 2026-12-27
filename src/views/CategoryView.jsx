@@ -29,15 +29,28 @@ export default function CategoryView() {
   const [priceFilter, setPriceFilter] = useState('all'); // all | under-1500 | 1500-2500 | above-2500
   const [highlightFilter, setHighlightFilter] = useState('all'); // all | bestseller | new
 
-  const currentCategoryData =
-    categories.find((c) => c.id === activeCategory) ||
-    (activeCategory === 'collections'
-      ? { id: 'collections', name: 'All Jewellery', description: 'Explore every SMOL piece.' }
-      : categories[0]);
+  const isAllCategories =
+    !activeCategory || activeCategory === 'all' || activeCategory === 'collections';
+  const currentCategoryData = isAllCategories
+    ? {
+        id: 'all',
+        name: 'All Jewellery',
+        description: 'Explore every handcrafted SMOL piece.',
+        image:
+          categories.find((c) => c.id === 'collections')?.image ||
+          categories[0]?.image,
+      }
+    : categories.find((c) => c.id === activeCategory) ||
+      categories[0] || {
+        id: 'all',
+        name: 'All Jewellery',
+        description: 'Explore every handcrafted SMOL piece.',
+      };
   const categoryBanner = banners.find((b) => b.type === 'category_banner' && b.is_active);
   const filterCategories = categories.some((c) => c.id === 'collections')
     ? categories
     : [...categories, { id: 'collections', name: 'All Jewellery' }];
+  const quickPillCategories = categories.filter((c) => c.id !== 'collections');
 
   const activeFilterCount =
     (priceFilter !== 'all' ? 1 : 0) +
@@ -46,10 +59,9 @@ export default function CategoryView() {
 
   // Filter & Sort Products
   const filteredProducts = useMemo(() => {
-    let result =
-      activeCategory === 'collections'
-        ? [...products]
-        : products.filter((p) => p.category === activeCategory);
+    let result = isAllCategories
+      ? [...products]
+      : products.filter((p) => p.category === activeCategory);
 
     // Multi-word search across all products when typing
     const tokens = localSearch.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -89,7 +101,7 @@ export default function CategoryView() {
     }
 
     return result;
-  }, [products, activeCategory, localSearch, priceFilter, highlightFilter, sortBy]);
+  }, [products, activeCategory, isAllCategories, localSearch, priceFilter, highlightFilter, sortBy]);
 
   return (
     <div className="pb-20 md:pb-12 max-w-7xl mx-auto px-4 sm:px-6 pt-3 space-y-4 sm:space-y-5">
@@ -125,6 +137,38 @@ export default function CategoryView() {
             {categoryBanner?.subtitle || currentCategoryData.description}
           </p>
         </div>
+      </div>
+
+      {/* 1B. QUICK-SWITCH CATEGORY PILLS */}
+      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 -mx-1 px-1">
+        <button
+          type="button"
+          onClick={() => setActiveCategory('all')}
+          className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 border transition ${
+            isAllCategories
+              ? 'bg-burgundy border-burgundy text-white shadow-xs'
+              : 'bg-white border-warm-cream text-stone-charcoal hover:border-burgundy/50 hover:text-burgundy'
+          }`}
+        >
+          All
+        </button>
+        {quickPillCategories.map((cat) => {
+          const isSelected = !isAllCategories && activeCategory === cat.id;
+          return (
+            <button
+              key={cat.id}
+              type="button"
+              onClick={() => setActiveCategory(cat.id)}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 border transition ${
+                isSelected
+                  ? 'bg-burgundy border-burgundy text-white shadow-xs'
+                  : 'bg-white border-warm-cream text-stone-charcoal hover:border-burgundy/50 hover:text-burgundy'
+              }`}
+            >
+              {cat.name}
+            </button>
+          );
+        })}
       </div>
 
       {/* 2. SEARCH (60%) + MYNTRA-STYLE FILTER BAR (40%) */}
@@ -339,7 +383,8 @@ export default function CategoryView() {
               <div className="w-2/3 p-4 overflow-y-auto space-y-2">
                 {activeFilterTab === 'category' &&
                   filterCategories.map((c) => {
-                    const selected = activeCategory === c.id;
+                    const selected =
+                      activeCategory === c.id || (isAllCategories && c.id === 'collections');
                     return (
                       <button
                         key={c.id}
