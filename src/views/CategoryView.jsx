@@ -119,13 +119,17 @@ export default function CategoryView() {
         </span>
       </nav>
 
-      {/* 1. UPLOADABLE IMAGE BANNER (Pure unobstructed image — no dark overlay or text effect) */}
+      {/* 1. UPLOADABLE IMAGE BANNER (Full natural aspect ratio — zero edge cropping or zoom blur) */}
       <h1 className="sr-only">{currentCategoryData.name}</h1>
-      <div className="relative w-full h-[168px] sm:h-[195px] rounded-3xl overflow-hidden border border-warm-cream/80 shadow-soft bg-white">
+      <div className="relative w-full rounded-2xl sm:rounded-3xl overflow-hidden border border-warm-cream/80 shadow-soft bg-white">
         <img
           src={categoryBanner?.image || currentCategoryData.image}
           alt={categoryBanner?.title || currentCategoryData.name}
-          className="w-full h-full object-cover object-center"
+          className={
+            categoryBanner?.image
+              ? 'w-full h-auto block'
+              : 'w-full h-[168px] sm:h-[195px] object-cover object-center block'
+          }
         />
       </div>
 

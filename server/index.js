@@ -558,8 +558,8 @@ app.post('/api/upload', requireAdmin, uploadSingleImage, async (req, res) => {
       try {
         finalBuffer = await sharp(req.file.buffer)
           .rotate()
-          .resize({ width: 1400, height: 1400, fit: 'inside', withoutEnlargement: true })
-          .webp({ quality: 82 })
+          .resize({ width: 1920, height: 1920, fit: 'inside', withoutEnlargement: true })
+          .webp({ quality: 90 })
           .toBuffer();
         finalMime = 'image/webp';
         finalExt = '.webp';
