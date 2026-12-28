@@ -149,7 +149,7 @@ function detectMediaMagicBytes(buf) {
     if (majorBrand === 'avif' || majorBrand === 'avis') {
       return { kind: 'image', mime: 'image/avif', ext: '.avif' };
     }
-    if (['heic', 'heix', 'hevc', 'mif1', 'msf1'].includes(majorBrand)) {
+    if (['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'hevm', 'hevs', 'mif1', 'msf1'].includes(majorBrand)) {
       return { kind: 'image', mime: 'image/heic', ext: '.heic' };
     }
     return { kind: 'video', mime: 'video/mp4', ext: '.mp4' };
@@ -231,21 +231,25 @@ const BASE_ALLOWED_ORIGINS = new Set([
   ...EXTRA_ALLOWED_ORIGINS,
 ]);
 
-// Middleware
+// Middleware (allow listed origins + same-host preview/alias domains so uploads never fail with CORS 403)
 app.use(
-  cors({
-    credentials: true,
-    origin(origin, callback) {
-      if (!origin) return callback(null, true);
-      if (BASE_ALLOWED_ORIGINS.has(origin)) return callback(null, true);
-      if (
-        process.env.NODE_ENV !== 'production' &&
-        /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)
-      ) {
-        return callback(null, true);
-      }
-      return callback(Object.assign(new Error('CORS origin not allowed'), { status: 403 }));
-    },
+  cors((req, callback) => {
+    const origin = String(req.headers.origin || '').trim();
+    const reqHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+      .split(',')[0]
+      .trim()
+      .toLowerCase();
+    const isSameHost =
+      Boolean(origin && reqHost) &&
+      (origin.toLowerCase() === `https://${reqHost}` || origin.toLowerCase() === `http://${reqHost}`);
+    const isDevLocal =
+      process.env.NODE_ENV !== 'production' &&
+      /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+
+    if (!origin || BASE_ALLOWED_ORIGINS.has(origin) || isSameHost || isDevLocal) {
+      return callback(null, { credentials: true, origin: origin || true });
+    }
+    return callback(Object.assign(new Error('CORS origin not allowed'), { status: 403 }));
   })
 );
 app.use(express.json());
@@ -275,7 +279,7 @@ if (fs.existsSync(uploadsDir)) {
 // Multer Memory Storage Configuration (all uploads are processed in RAM & stored directly in DB)
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 15 * 1024 * 1024 }, // 15MB limit
+  limits: { fileSize: 25 * 1024 * 1024 }, // 25MB limit before sharp HD WebP optimization
   fileFilter: (req, file, cb) => {
     const mime = String(file.mimetype || '').toLowerCase();
     // Reject obvious unsafe/non-media MIME declarations early; real type is enforced via magic bytes

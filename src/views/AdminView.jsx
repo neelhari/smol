@@ -581,35 +581,141 @@ export default function AdminView() {
     }
   };
 
-  // Detect iPhone HEIC/HEIF photos by extension, MIME type, or MP4/ISOBMFF ftyp header
-  const isHeicFile = async (file) => {
-    const name = String(file?.name || '').toLowerCase();
-    const mime = String(file?.type || '').toLowerCase();
-    if (/\.(heic|heif)$/i.test(name) || /heic|heif/.test(mime)) return true;
+  // Read first 16 bytes so we identify true file format (even when extensions are misleading)
+  const inspectImageHeader = async (file) => {
     try {
-      const header = new Uint8Array(await file.slice(0, 16).arrayBuffer());
-      const sig = String.fromCharCode(...header.slice(4, 12));
-      return /^ftyp(heic|heix|hevc|hevx|heim|heis|hevm|hevs|mif1|msf1)/.test(sig);
+      const bytes = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+      if (bytes.length < 12) return 'unknown';
+      if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'jpeg';
+      if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return 'png';
+      const head6 = String.fromCharCode(...bytes.slice(0, 6));
+      if (head6 === 'GIF87a' || head6 === 'GIF89a') return 'gif';
+      if (
+        String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' &&
+        String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP'
+      ) {
+        return 'webp';
+      }
+      if (bytes[0] === 0x42 && bytes[1] === 0x4d) return 'bmp';
+      if (
+        (bytes[0] === 0x49 && bytes[1] === 0x49 && bytes[2] === 0x2a && bytes[3] === 0x00) ||
+        (bytes[0] === 0x4d && bytes[1] === 0x4d && bytes[2] === 0x00 && bytes[3] === 0x2a)
+      ) {
+        return 'tiff';
+      }
+      if (bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) return 'video';
+      if (String.fromCharCode(...bytes.slice(4, 8)) === 'ftyp') {
+        const brand = String.fromCharCode(...bytes.slice(8, 12)).toLowerCase();
+        if (brand === 'avif' || brand === 'avis') return 'avif';
+        if (['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'hevm', 'hevs', 'mif1', 'msf1'].includes(brand)) {
+          return 'heic';
+        }
+        return 'video';
+      }
+      return 'unknown';
     } catch {
-      return false;
+      return 'unknown';
     }
   };
 
-  // Shared single-file uploader returning media URL (auto-converts iPhone HEIC/HEIF to JPEG)
+  // Convert/resize any browser-readable image via Canvas into lightweight WebP (fallback JPEG)
+  const convertImageViaCanvas = (file, maxDim = 2048, quality = 0.92) =>
+    new Promise((resolve, reject) => {
+      const objectUrl = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const origW = img.naturalWidth || img.width;
+          const origH = img.naturalHeight || img.height;
+          if (!origW || !origH) throw new Error('Invalid image dimensions');
+          const scale = Math.min(1, maxDim / Math.max(origW, origH));
+          const targetW = Math.max(1, Math.round(origW * scale));
+          const targetH = Math.max(1, Math.round(origH * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = targetW;
+          canvas.height = targetH;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, targetW, targetH);
+
+          const baseName = String(file.name || 'photo').replace(/\.[^.]+$/, '') || 'photo';
+          canvas.toBlob(
+            (webpBlob) => {
+              if (webpBlob && webpBlob.size > 0) {
+                resolve(new File([webpBlob], `${baseName}.webp`, { type: 'image/webp' }));
+                return;
+              }
+              canvas.toBlob(
+                (jpgBlob) => {
+                  if (jpgBlob && jpgBlob.size > 0) {
+                    resolve(new File([jpgBlob], `${baseName}.jpg`, { type: 'image/jpeg' }));
+                  } else {
+                    reject(new Error('Could not encode image in browser'));
+                  }
+                },
+                'image/jpeg',
+                quality
+              );
+            },
+            'image/webp',
+            quality
+          );
+        } catch (err) {
+          reject(err);
+        } finally {
+          URL.revokeObjectURL(objectUrl);
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        reject(new Error('Browser could not decode this image format'));
+      };
+      img.src = objectUrl;
+    });
+
+  // Shared single-file uploader (handles HEIC, AVIF, BMP, TIFF & huge phone/Canva images safely)
   const uploadFileToServer = async (file) => {
     let uploadTarget = file;
-    if (await isHeicFile(file)) {
-      showToast('Converting iPhone HEIC photo...');
-      const heicMod = await import('heic2any');
-      const heic2any = heicMod.default || heicMod;
-      const converted = await heic2any({
-        blob: file,
-        toType: 'image/jpeg',
-        quality: 0.92,
-      });
-      const jpegBlob = Array.isArray(converted) ? converted[0] : converted;
-      const cleanName = `${String(file.name || 'photo').replace(/\.(heic|heif)$/i, '')}.jpg`;
-      uploadTarget = new File([jpegBlob], cleanName, { type: 'image/jpeg' });
+    const name = String(file?.name || '').toLowerCase();
+    const mime = String(file?.type || '').toLowerCase();
+    const header = await inspectImageHeader(file);
+    const isVideo =
+      header === 'video' || mime.startsWith('video/') || /\.(mp4|webm|mov|m4v)$/i.test(name);
+
+    if (!isVideo) {
+      const looksHeic = header === 'heic' || (header === 'unknown' && (/\.(heic|heif)$/i.test(name) || /heic|heif/.test(mime)));
+      const needsCanvasOpt =
+        ['avif', 'bmp', 'tiff'].includes(header) ||
+        (header !== 'gif' && file.size > 4 * 1024 * 1024);
+
+      if (looksHeic) {
+        showToast('Converting iPhone HEIC photo...');
+        try {
+          const heicMod = await import('heic2any');
+          const heic2any = heicMod.default || heicMod;
+          const converted = await heic2any({
+            blob: file,
+            toType: 'image/jpeg',
+            quality: 0.92,
+          });
+          const jpegBlob = Array.isArray(converted) ? converted[0] : converted;
+          const cleanName = `${String(file.name || 'photo').replace(/\.(heic|heif)$/i, '')}.jpg`;
+          uploadTarget = new File([jpegBlob], cleanName, { type: 'image/jpeg' });
+        } catch {
+          // Fallback for mislabeled JPEGs or Safari-native HEIC decoding
+          try {
+            uploadTarget = await convertImageViaCanvas(file, 2048, 0.92);
+          } catch {
+            uploadTarget = file;
+          }
+        }
+      } else if (needsCanvasOpt) {
+        showToast('Optimizing photo for fast upload...');
+        try {
+          uploadTarget = await convertImageViaCanvas(file, 2048, 0.92);
+        } catch {
+          uploadTarget = file;
+        }
+      }
     }
 
     const formData = new FormData();
@@ -2127,6 +2233,12 @@ export default function AdminView() {
                   className="bg-white rounded-3xl p-5 sm:p-6 border border-warm-cream shadow-soft space-y-3 text-xs"
                 >
                   <h3 className="font-serif text-lg text-stone-charcoal">Create New Category</h3>
+                  {modalError && (
+                    <div className="p-3 rounded-2xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-start gap-2">
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <span>{modalError}</span>
+                    </div>
+                  )}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="font-bold text-stone-charcoal block mb-1">Category Name *</label>
@@ -2176,7 +2288,7 @@ export default function AdminView() {
                       <span>{uploadingImage ? 'Uploading...' : 'Upload'}</span>
                       <input
                         type="file"
-                        accept="image/*,.heic,.heif"
+                        accept="image/*,.heic,.heif,.avif"
                         className="hidden"
                         onChange={(e) =>
                           handleFileUpload(e, (url) =>
@@ -2915,7 +3027,7 @@ export default function AdminView() {
                     <div>
                       <label className="font-semibold text-rustic flex items-center gap-1 mb-1">
                         <Film className="w-3.5 h-3.5 text-burgundy" />
-                        <span>Splash Intro Video (MP4 / WebM under 14 MB)</span>
+                        <span>Splash Intro Video (MP4 / WebM, recommended under 4 MB)</span>
                       </label>
                       <div className="flex gap-2">
                         <input
@@ -3537,7 +3649,7 @@ export default function AdminView() {
                     <span>{uploadingImage ? 'Uploading...' : 'Upload'}</span>
                     <input
                       type="file"
-                      accept={editingBanner.type === 'hero' ? 'image/*,.heic,.heif,video/*' : 'image/*,.heic,.heif'}
+                      accept={editingBanner.type === 'hero' ? 'image/*,.heic,.heif,.avif,video/*' : 'image/*,.heic,.heif,.avif'}
                       className="hidden"
                       onChange={(e) =>
                         handleFileUpload(e, (url) =>
@@ -3656,7 +3768,7 @@ export default function AdminView() {
                     <span>{uploadingImage ? 'Uploading...' : 'Upload'}</span>
                     <input
                       type="file"
-                      accept="image/*,.heic,.heif"
+                      accept="image/*,.heic,.heif,.avif"
                       className="hidden"
                       onChange={(e) =>
                         handleFileUpload(e, (url) =>
@@ -4024,7 +4136,7 @@ export default function AdminView() {
                   <span>{uploadingImage ? 'Uploading...' : 'Upload Image File(s)'}</span>
                   <input
                     type="file"
-                    accept="image/*,.heic,.heif"
+                    accept="image/*,.heic,.heif,.avif"
                     multiple
                     className="hidden"
                     onChange={(e) =>
@@ -4213,7 +4325,7 @@ export default function AdminView() {
                   <span>{uploadingImage ? 'Uploading...' : 'Upload Photo(s) from Device'}</span>
                   <input
                     type="file"
-                    accept="image/*,.heic,.heif"
+                    accept="image/*,.heic,.heif,.avif"
                     multiple
                     className="hidden"
                     onChange={(e) =>
