@@ -119,19 +119,54 @@ export default function CategoryView() {
         </span>
       </nav>
 
-      {/* 1. UPLOADABLE IMAGE BANNER (Full natural aspect ratio — zero edge cropping or zoom blur) */}
-      <h1 className="sr-only">{currentCategoryData.name}</h1>
-      <div className="relative w-full rounded-2xl sm:rounded-3xl overflow-hidden border border-warm-cream/80 shadow-soft bg-white">
-        <img
-          src={categoryBanner?.image || currentCategoryData.image}
-          alt={categoryBanner?.title || currentCategoryData.name}
-          className={
-            categoryBanner?.image
-              ? 'w-full h-auto block'
-              : 'w-full h-[168px] sm:h-[195px] object-cover object-center block'
-          }
-        />
-      </div>
+      {/* 1. UPLOADABLE IMAGE BANNER (2-option mode: Image Only OR Image + Editable Text) */}
+      {(() => {
+        const showCategoryBannerText = categoryBanner
+          ? categoryBanner.show_text !== undefined && categoryBanner.show_text !== null
+            ? Number(categoryBanner.show_text) === 1
+            : false
+          : false;
+        const bannerTitle = categoryBanner?.title?.trim() || currentCategoryData.name;
+        const bannerSubtitle =
+          categoryBanner?.subtitle?.trim() || currentCategoryData.description;
+        const bannerBadge = categoryBanner?.badge?.trim() || 'The Collection';
+
+        return (
+          <>
+            <h1 className="sr-only">{currentCategoryData.name}</h1>
+            <div className="relative w-full rounded-2xl sm:rounded-3xl overflow-hidden border border-warm-cream/80 shadow-soft bg-white">
+              <img
+                src={categoryBanner?.image || currentCategoryData.image}
+                alt={bannerTitle}
+                className={
+                  categoryBanner?.image && !showCategoryBannerText
+                    ? 'w-full h-auto block'
+                    : showCategoryBannerText
+                      ? 'w-full h-[168px] sm:h-[210px] object-cover object-center block'
+                      : 'w-full h-[168px] sm:h-[195px] object-cover object-center block'
+                }
+              />
+              {showCategoryBannerText && (
+                <div className="absolute inset-0 bg-gradient-to-r from-stone-charcoal/70 via-stone-charcoal/25 to-transparent flex flex-col justify-end p-5 sm:p-7">
+                  {bannerBadge && (
+                    <span className="text-[10px] uppercase tracking-[0.22em] text-golden font-medium block mb-0.5">
+                      {bannerBadge}
+                    </span>
+                  )}
+                  <h2 className="font-serif text-3xl sm:text-4xl font-normal text-white tracking-tight leading-none">
+                    {bannerTitle}
+                  </h2>
+                  {bannerSubtitle && (
+                    <p className="text-[11px] sm:text-xs text-soft-cream/85 mt-1.5 line-clamp-1 max-w-md">
+                      {bannerSubtitle}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          </>
+        );
+      })()}
 
       {/* 1B. QUICK-SWITCH CATEGORY PILLS */}
       <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 -mx-1 px-1">

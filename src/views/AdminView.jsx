@@ -1843,9 +1843,28 @@ export default function AdminView() {
                               >
                                 <div>
                                   <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
-                                    <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-butter text-burgundy">
-                                      {slotBadge}
-                                    </span>
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                      <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-butter text-burgundy">
+                                        {slotBadge}
+                                      </span>
+                                      {(() => {
+                                        const cardShowsText =
+                                          banner.show_text !== undefined && banner.show_text !== null
+                                            ? Number(banner.show_text) === 1
+                                            : !['hero', 'category_banner'].includes(banner.type);
+                                        return (
+                                          <span
+                                            className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                                              cardShowsText
+                                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                                : 'bg-sky-50 text-sky-700 border-sky-200'
+                                            }`}
+                                          >
+                                            {cardShowsText ? 'Image + Text' : 'Image Only'}
+                                          </span>
+                                        );
+                                      })()}
+                                    </div>
                                     <span
                                       className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
                                         banner.is_active
@@ -3321,123 +3340,183 @@ export default function AdminView() {
                 </div>
               )}
 
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="font-bold text-stone-charcoal block mb-1">
-                    {editingBanner.type === 'favorite_designs' ? 'Corner Tag' : 'Eyebrow / Badge'}
-                  </label>
-                  <input
-                    type="text"
-                    value={editingBanner.badge || ''}
-                    onChange={(e) => setEditingBanner({ ...editingBanner, badge: e.target.value })}
-                    placeholder={editingBanner.type === 'favorite_designs' ? 'e.g. SMOL' : 'e.g. The Inner Circle'}
-                    className={inputClass}
-                  />
-                </div>
-                <div>
-                  <label className="font-bold text-stone-charcoal block mb-1">Display Order</label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={editingBanner.sort_order ?? 1}
-                    onChange={(e) =>
-                      setEditingBanner({ ...editingBanner, sort_order: parseInt(e.target.value || '1', 10) })
-                    }
-                    className={inputClass}
-                  />
-                </div>
-                <div>
-                  <label className="font-bold text-stone-charcoal block mb-1">Visibility</label>
-                  <select
-                    value={editingBanner.is_active ? 1 : 0}
-                    onChange={(e) =>
-                      setEditingBanner({ ...editingBanner, is_active: parseInt(e.target.value, 10) })
-                    }
-                    className={inputClass}
-                  >
-                    <option value={1}>Live (Visible)</option>
-                    <option value={0}>Hidden</option>
-                  </select>
-                </div>
-              </div>
+              {/* 2-Option Display Mode Toggle: Image Only vs Image + Editable Text */}
+              {(() => {
+                const isTextEnabled =
+                  editingBanner.show_text !== undefined && editingBanner.show_text !== null
+                    ? Number(editingBanner.show_text) === 1
+                    : !['hero', 'category_banner'].includes(editingBanner.type);
 
-              <div>
-                <label className="font-bold text-stone-charcoal block mb-1">
-                  {editingBanner.type === 'favorite_designs' ? 'Card Title (Bottom Pill)' : 'Banner Title'}
-                </label>
-                <input
-                  type="text"
-                  value={editingBanner.title}
-                  onChange={(e) => setEditingBanner({ ...editingBanner, title: e.target.value })}
-                  className={inputClass}
-                />
-              </div>
+                return (
+                  <div className="space-y-3">
+                    <div>
+                      <label className="font-bold text-stone-charcoal block mb-1.5">
+                        Banner Display Mode
+                      </label>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setEditingBanner({ ...editingBanner, show_text: 0 })}
+                          className={`p-3 rounded-2xl border-2 text-left transition ${
+                            !isTextEnabled
+                              ? 'border-burgundy bg-burgundy/5 text-burgundy shadow-xs'
+                              : 'border-warm-cream bg-white text-stone-charcoal hover:border-burgundy/40'
+                          }`}
+                        >
+                          <span className="font-bold text-xs block">Image Only</span>
+                          <span className="text-[10px] text-rustic block mt-0.5">
+                            Clean image/video — no text, no dark overlay
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingBanner({ ...editingBanner, show_text: 1 })}
+                          className={`p-3 rounded-2xl border-2 text-left transition ${
+                            isTextEnabled
+                              ? 'border-burgundy bg-burgundy/5 text-burgundy shadow-xs'
+                              : 'border-warm-cream bg-white text-stone-charcoal hover:border-burgundy/40'
+                          }`}
+                        >
+                          <span className="font-bold text-xs block">Image + Text</span>
+                          <span className="text-[10px] text-rustic block mt-0.5">
+                            Show editable title, subtitle &amp; badge
+                          </span>
+                        </button>
+                      </div>
+                    </div>
 
-              <div>
-                <label className="font-bold text-stone-charcoal block mb-1">
-                  {editingBanner.type === 'favorite_designs' ? 'Top Caption' : 'Subtitle / Description'}
-                </label>
-                <input
-                  type="text"
-                  value={editingBanner.subtitle || ''}
-                  onChange={(e) => setEditingBanner({ ...editingBanner, subtitle: e.target.value })}
-                  className={inputClass}
-                />
-              </div>
+                    <div className={`grid gap-2 ${isTextEnabled ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                      {isTextEnabled && (
+                        <div>
+                          <label className="font-bold text-stone-charcoal block mb-1">
+                            {editingBanner.type === 'favorite_designs' ? 'Corner Tag' : 'Eyebrow / Badge'}
+                          </label>
+                          <input
+                            type="text"
+                            value={editingBanner.badge || ''}
+                            onChange={(e) => setEditingBanner({ ...editingBanner, badge: e.target.value })}
+                            placeholder={editingBanner.type === 'favorite_designs' ? 'e.g. SMOL' : 'e.g. The Inner Circle'}
+                            className={inputClass}
+                          />
+                        </div>
+                      )}
+                      <div>
+                        <label className="font-bold text-stone-charcoal block mb-1">Display Order</label>
+                        <input
+                          type="number"
+                          min="1"
+                          value={editingBanner.sort_order ?? 1}
+                          onChange={(e) =>
+                            setEditingBanner({ ...editingBanner, sort_order: parseInt(e.target.value || '1', 10) })
+                          }
+                          className={inputClass}
+                        />
+                      </div>
+                      <div>
+                        <label className="font-bold text-stone-charcoal block mb-1">Visibility</label>
+                        <select
+                          value={editingBanner.is_active ? 1 : 0}
+                          onChange={(e) =>
+                            setEditingBanner({ ...editingBanner, is_active: parseInt(e.target.value, 10) })
+                          }
+                          className={inputClass}
+                        >
+                          <option value={1}>Live (Visible)</option>
+                          <option value={0}>Hidden</option>
+                        </select>
+                      </div>
+                    </div>
 
-              {editingBanner.type === 'favorite_designs' ? (
-                <div>
-                  <label className="font-bold text-stone-charcoal block mb-1">
-                    Link Destination (Product or Category)
-                  </label>
-                  <select
-                    value={editingBanner.target_category || (products[0]?.id ? `product:${products[0].id}` : 'rings')}
-                    onChange={(e) => setEditingBanner({ ...editingBanner, target_category: e.target.value })}
-                    className={inputClass}
-                  >
-                    <optgroup label="Specific Product">
-                      {products.map((p) => (
-                        <option key={p.id} value={`product:${p.id}`}>
-                          {p.name} ({p.category})
-                        </option>
-                      ))}
-                    </optgroup>
-                    <optgroup label="Category Page">
-                      {categories.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          Category: {c.name}
-                        </option>
-                      ))}
-                    </optgroup>
-                  </select>
-                </div>
-              ) : (
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="font-bold text-stone-charcoal block mb-1">Button Text (CTA)</label>
-                    <input
-                      type="text"
-                      value={editingBanner.cta || ''}
-                      onChange={(e) => setEditingBanner({ ...editingBanner, cta: e.target.value })}
-                      className={inputClass}
-                    />
+                    {isTextEnabled ? (
+                      <>
+                        <div>
+                          <label className="font-bold text-stone-charcoal block mb-1">
+                            {editingBanner.type === 'favorite_designs' ? 'Card Title (Bottom Pill)' : 'Banner Title'}
+                          </label>
+                          <input
+                            type="text"
+                            value={editingBanner.title || ''}
+                            onChange={(e) => setEditingBanner({ ...editingBanner, title: e.target.value })}
+                            className={inputClass}
+                          />
+                        </div>
+
+                        <div>
+                          <label className="font-bold text-stone-charcoal block mb-1">
+                            {editingBanner.type === 'favorite_designs' ? 'Top Caption' : 'Subtitle / Description'}
+                          </label>
+                          <input
+                            type="text"
+                            value={editingBanner.subtitle || ''}
+                            onChange={(e) => setEditingBanner({ ...editingBanner, subtitle: e.target.value })}
+                            className={inputClass}
+                          />
+                        </div>
+                      </>
+                    ) : (
+                      <div className="p-2.5 rounded-xl bg-sky-50 border border-sky-200 text-[11px] text-sky-800">
+                        Overlay text and dark shading are turned <strong>off</strong> — only your uploaded image/video will show on the website. Switch to <strong>Image + Text</strong> anytime to edit text.
+                      </div>
+                    )}
+
+                    {editingBanner.type === 'favorite_designs' ? (
+                      <div>
+                        <label className="font-bold text-stone-charcoal block mb-1">
+                          Link Destination (Product or Category)
+                        </label>
+                        <select
+                          value={editingBanner.target_category || (products[0]?.id ? `product:${products[0].id}` : 'rings')}
+                          onChange={(e) => setEditingBanner({ ...editingBanner, target_category: e.target.value })}
+                          className={inputClass}
+                        >
+                          <optgroup label="Specific Product">
+                            {products.map((p) => (
+                              <option key={p.id} value={`product:${p.id}`}>
+                                {p.name} ({p.category})
+                              </option>
+                            ))}
+                          </optgroup>
+                          <optgroup label="Category Page">
+                            {categories.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                Category: {c.name}
+                              </option>
+                            ))}
+                          </optgroup>
+                        </select>
+                      </div>
+                    ) : (
+                      <div className={`grid gap-2 ${isTextEnabled ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                        {isTextEnabled && (
+                          <div>
+                            <label className="font-bold text-stone-charcoal block mb-1">Button Text (CTA)</label>
+                            <input
+                              type="text"
+                              value={editingBanner.cta || ''}
+                              onChange={(e) => setEditingBanner({ ...editingBanner, cta: e.target.value })}
+                              className={inputClass}
+                            />
+                          </div>
+                        )}
+                        <div>
+                          <label className="font-bold text-stone-charcoal block mb-1">Target Category</label>
+                          <select
+                            value={editingBanner.target_category || 'rings'}
+                            onChange={(e) => setEditingBanner({ ...editingBanner, target_category: e.target.value })}
+                            className={inputClass}
+                          >
+                            {categories.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                {c.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    )}
                   </div>
-                  <div>
-                    <label className="font-bold text-stone-charcoal block mb-1">Target Category</label>
-                    <select
-                      value={editingBanner.target_category || 'rings'}
-                      onChange={(e) => setEditingBanner({ ...editingBanner, target_category: e.target.value })}
-                      className={inputClass}
-                    >
-                      {categories.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-              )}
+                );
+              })()}
 
               <div>
                 <label className="font-bold text-stone-charcoal block mb-1">

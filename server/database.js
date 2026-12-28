@@ -42,7 +42,8 @@ export async function initDatabase() {
           target_category VARCHAR(100),
           badge VARCHAR(255),
           sort_order INT DEFAULT 0,
-          is_active TINYINT DEFAULT 1
+          is_active TINYINT DEFAULT 1,
+          show_text TINYINT DEFAULT 1
         );
       `);
 
@@ -218,6 +219,7 @@ export async function initDatabase() {
         "ALTER TABLE password_resets ADD COLUMN attempts INT DEFAULT 0",
         "CREATE UNIQUE INDEX idx_orders_razorpay_payment_id ON orders (razorpay_payment_id)",
         "ALTER TABLE media_files MODIFY COLUMN data LONGBLOB NOT NULL",
+        "ALTER TABLE banners ADD COLUMN show_text TINYINT DEFAULT 1",
       ];
       for (const sql of mysqlMigrations) {
         try {
@@ -249,7 +251,8 @@ export async function initDatabase() {
           target_category TEXT,
           badge TEXT,
           sort_order INTEGER DEFAULT 0,
-          is_active INTEGER DEFAULT 1
+          is_active INTEGER DEFAULT 1,
+          show_text INTEGER DEFAULT 1
         );
 
         CREATE TABLE IF NOT EXISTS categories (
@@ -402,6 +405,7 @@ export async function initDatabase() {
         "ALTER TABLE orders ADD COLUMN razorpay_signature TEXT",
         "ALTER TABLE password_resets ADD COLUMN attempts INTEGER DEFAULT 0",
         "CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_razorpay_payment_id ON orders (razorpay_payment_id)",
+        "ALTER TABLE banners ADD COLUMN show_text INTEGER DEFAULT 1",
       ];
       for (const sql of sqliteMigrations) {
         try {
@@ -944,6 +948,22 @@ export async function seedDatabaseIfEmpty() {
       );
       console.log(`Seeded primary admin account: ${adminEmail}`);
     }
+  }
+
+  // One-time migration: default hero & category_banner to Image Only (show_text = 0), others to Image + Text (show_text = 1)
+  const bannerShowTextMig = await get(
+    "SELECT value FROM store_settings WHERE `key` = '_internal_banners_show_text_v1'"
+  );
+  if (!bannerShowTextMig) {
+    await run("UPDATE banners SET show_text = 0 WHERE type IN ('hero', 'category_banner')");
+    await run(
+      "UPDATE banners SET show_text = 1 WHERE type NOT IN ('hero', 'category_banner') AND (show_text IS NULL OR show_text != 0)"
+    );
+    await run('REPLACE INTO store_settings (`key`, value) VALUES (?, ?)', [
+      '_internal_banners_show_text_v1',
+      'done',
+    ]);
+    console.log('Initialized show_text mode across all banners');
   }
 
   // Persist a strong server signing secret in DB when AUTH_SECRET env var is omitted

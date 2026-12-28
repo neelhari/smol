@@ -90,6 +90,12 @@ export default function HomeView() {
     );
   };
 
+  // Helper: 2-option banner mode (Image Only vs Image + Editable Text)
+  const bannerShowsText = (b, fallback = true) =>
+    b && b.show_text !== undefined && b.show_text !== null
+      ? Number(b.show_text) === 1
+      : fallback;
+
   // Filter banners dynamically from Database
   const heroBanners = banners.filter((b) => b.type === 'hero' && b.is_active);
   const newArrivalsBanners = banners.filter((b) => b.type === 'new_arrivals' && b.is_active);
@@ -134,11 +140,12 @@ export default function HomeView() {
     allFavoriteBanners.length > 0
       ? activeFavoriteBanners.map((b) => ({
           id: b.id,
-          title: b.title || 'Featured Design',
+          title: b.title || '',
           subtitle: b.subtitle || '',
           badge: b.badge || 'SMOL',
           image: b.image,
           target_category: b.target_category || 'rings',
+          showText: bannerShowsText(b, true),
         }))
       : products.slice(0, 6).map((p) => ({
           id: p.id,
@@ -147,6 +154,7 @@ export default function HomeView() {
           badge: 'SMOL',
           image: p.images?.[0],
           target_category: `product:${p.id}`,
+          showText: true,
         }));
 
   const safeFavoriteIndex =
@@ -304,10 +312,39 @@ export default function HomeView() {
                         ) : (
                           <img
                             src={slideSrc}
-                            alt={slide.title}
+                            alt={slide.title || 'SMOL Banner'}
                             className="w-full h-full object-cover object-center transition-transform duration-700 group-hover:scale-[1.02]"
                           />
                         )}
+
+                        {bannerShowsText(slide, false) &&
+                          (slide.badge || slide.title || slide.subtitle || slide.cta) && (
+                            <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent flex items-end p-5 sm:p-10 pointer-events-none">
+                              <div className="max-w-lg text-white space-y-1.5 sm:space-y-2.5">
+                                {slide.badge && (
+                                  <span className="inline-block text-[9px] sm:text-[10px] uppercase tracking-[0.22em] font-semibold text-[#E5C99C]">
+                                    {slide.badge}
+                                  </span>
+                                )}
+                                {slide.title && (
+                                  <h2 className="font-serif text-xl sm:text-3xl md:text-4xl font-normal leading-tight drop-shadow-sm">
+                                    {slide.title}
+                                  </h2>
+                                )}
+                                {slide.subtitle && (
+                                  <p className="text-[11px] sm:text-sm text-white/90 line-clamp-2">
+                                    {slide.subtitle}
+                                  </p>
+                                )}
+                                {slide.cta && (
+                                  <span className="inline-flex items-center gap-1.5 mt-1 px-4 py-1.5 sm:px-5 sm:py-2 rounded-full bg-white text-[#1D1B1A] text-[10px] sm:text-xs font-semibold uppercase tracking-[0.16em] shadow-sm">
+                                    <span>{slide.cta}</span>
+                                    <ArrowRight className="w-3 h-3" />
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          )}
                       </div>
                     );
                   })}
@@ -466,39 +503,45 @@ export default function HomeView() {
 
         return (
           <section className="w-full pb-2">
-            {/* Full-bleed Background Banner */}
+            {/* Full-bleed Background Banner (Image Only or Image + Editable Text) */}
             <div
               onClick={() => setActiveCategory(timelessBanner.target_category || 'collections')}
               className="relative w-full h-[185px] sm:h-[250px] md:h-[280px] overflow-hidden cursor-pointer group"
             >
               <img
                 src={timelessBanner.image || '/assets/banners/timeless-banner-clean.jpg'}
-                alt={timelessBanner.title}
+                alt={timelessBanner.title || 'Collection Banner'}
                 className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-102"
               />
-              <div className="absolute inset-0 bg-gradient-to-r from-[#4B3626]/52 via-[#4B3626]/20 to-transparent" />
+              {bannerShowsText(timelessBanner, true) && (
+                <>
+                  <div className="absolute inset-0 bg-gradient-to-r from-[#4B3626]/52 via-[#4B3626]/20 to-transparent" />
 
-              {/* Title + Frosted Pill + Subtitle positioned above the 2 overlapping cards */}
-              <div className="absolute inset-0 flex items-start pt-5 sm:pt-9">
-                <div className="w-full max-w-3xl mx-auto px-4 sm:px-6 text-white">
-                  <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                    <h3 className="font-serif text-xl sm:text-3xl font-normal tracking-tight leading-none drop-shadow-sm">
-                      {timelessBanner.title}
-                    </h3>
-                    {timelessBanner.badge && (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full bg-white/25 backdrop-blur-xs text-white text-[9px] sm:text-xs font-medium border border-white/20">
-                        <Gem className="w-3 h-3" />
-                        <span>{timelessBanner.badge}</span>
-                      </span>
-                    )}
+                  {/* Title + Frosted Pill + Subtitle positioned above the 2 overlapping cards */}
+                  <div className="absolute inset-0 flex items-start pt-5 sm:pt-9">
+                    <div className="w-full max-w-3xl mx-auto px-4 sm:px-6 text-white">
+                      <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                        {timelessBanner.title && (
+                          <h3 className="font-serif text-xl sm:text-3xl font-normal tracking-tight leading-none drop-shadow-sm">
+                            {timelessBanner.title}
+                          </h3>
+                        )}
+                        {timelessBanner.badge && (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full bg-white/25 backdrop-blur-xs text-white text-[9px] sm:text-xs font-medium border border-white/20">
+                            <Gem className="w-3 h-3" />
+                            <span>{timelessBanner.badge}</span>
+                          </span>
+                        )}
+                      </div>
+                      {timelessBanner.subtitle && (
+                        <p className="mt-1.5 text-[10px] sm:text-xs text-white/90 max-w-md line-clamp-2 drop-shadow-xs">
+                          {timelessBanner.subtitle}
+                        </p>
+                      )}
+                    </div>
                   </div>
-                  {timelessBanner.subtitle && (
-                    <p className="mt-1.5 text-[10px] sm:text-xs text-white/90 max-w-md line-clamp-2 drop-shadow-xs">
-                      {timelessBanner.subtitle}
-                    </p>
-                  )}
-                </div>
-              </div>
+                </>
+              )}
             </div>
 
             {/* 2 Overlapping White-Framed Cards */}
@@ -554,54 +597,62 @@ export default function HomeView() {
         {(newArrivalsBanners.length > 0 || newArrivalsList.length > 0 || categories.length > 0) && (() => {
           const leftCard = newArrivalsBanners[0]
             ? {
-                title: newArrivalsBanners[0].title || 'New Arrivals',
+                title: newArrivalsBanners[0].title || '',
                 image: newArrivalsBanners[0].image,
+                showText: bannerShowsText(newArrivalsBanners[0], true),
                 onClick: () => setActiveCategory(newArrivalsBanners[0].target_category || 'rings'),
               }
             : newArrivalsList[0]
             ? {
                 title: newArrivalsList[0].name,
                 image: newArrivalsList[0].images?.[0],
+                showText: true,
                 onClick: () => setSelectedProduct(newArrivalsList[0]),
               }
             : null;
 
           const topRightCard = newArrivalsBanners[1]
             ? {
-                title: newArrivalsBanners[1].title || 'Earrings',
+                title: newArrivalsBanners[1].title || '',
                 image: newArrivalsBanners[1].image,
+                showText: bannerShowsText(newArrivalsBanners[1], true),
                 onClick: () => setActiveCategory(newArrivalsBanners[1].target_category || 'earrings'),
               }
             : categories[1]
             ? {
                 title: categories[1].name,
                 image: categories[1].image,
+                showText: true,
                 onClick: () => setActiveCategory(categories[1].id),
               }
             : newArrivalsList[1]
             ? {
                 title: newArrivalsList[1].name,
                 image: newArrivalsList[1].images?.[0],
+                showText: true,
                 onClick: () => setSelectedProduct(newArrivalsList[1]),
               }
             : null;
 
           const bottomRightCard = newArrivalsBanners[2]
             ? {
-                title: newArrivalsBanners[2].title || 'Bangles',
+                title: newArrivalsBanners[2].title || '',
                 image: newArrivalsBanners[2].image,
+                showText: bannerShowsText(newArrivalsBanners[2], true),
                 onClick: () => setActiveCategory(newArrivalsBanners[2].target_category || 'bangles'),
               }
             : categories[4]
             ? {
                 title: categories[4].name,
                 image: categories[4].image,
+                showText: true,
                 onClick: () => setActiveCategory(categories[4].id),
               }
             : newArrivalsList[2]
             ? {
                 title: newArrivalsList[2].name,
                 image: newArrivalsList[2].images?.[0],
+                showText: true,
                 onClick: () => setSelectedProduct(newArrivalsList[2]),
               }
             : null;
@@ -616,14 +667,16 @@ export default function HomeView() {
                 >
                   <img
                     src={leftCard.image}
-                    alt={leftCard.title}
+                    alt={leftCard.title || 'New Arrivals'}
                     className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent flex items-end justify-center pb-6 sm:pb-10 px-4">
-                    <h3 className="font-serif text-2xl sm:text-4xl font-normal text-white text-center tracking-tight drop-shadow-md">
-                      {leftCard.title}
-                    </h3>
-                  </div>
+                  {leftCard.showText && leftCard.title && (
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent flex items-end justify-center pb-6 sm:pb-10 px-4">
+                      <h3 className="font-serif text-2xl sm:text-4xl font-normal text-white text-center tracking-tight drop-shadow-md">
+                        {leftCard.title}
+                      </h3>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -635,14 +688,16 @@ export default function HomeView() {
                 >
                   <img
                     src={topRightCard.image}
-                    alt={topRightCard.title}
+                    alt={topRightCard.title || 'New Arrivals'}
                     className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-l from-black/55 via-black/15 to-transparent flex items-center justify-end pr-5 sm:pr-8 pl-4">
-                    <h3 className="font-serif text-xl sm:text-3xl font-normal text-white text-right tracking-tight drop-shadow-md">
-                      {topRightCard.title}
-                    </h3>
-                  </div>
+                  {topRightCard.showText && topRightCard.title && (
+                    <div className="absolute inset-0 bg-gradient-to-l from-black/55 via-black/15 to-transparent flex items-center justify-end pr-5 sm:pr-8 pl-4">
+                      <h3 className="font-serif text-xl sm:text-3xl font-normal text-white text-right tracking-tight drop-shadow-md">
+                        {topRightCard.title}
+                      </h3>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -654,14 +709,16 @@ export default function HomeView() {
                 >
                   <img
                     src={bottomRightCard.image}
-                    alt={bottomRightCard.title}
+                    alt={bottomRightCard.title || 'New Arrivals'}
                     className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-l from-black/55 via-black/15 to-transparent flex items-center justify-end pr-5 sm:pr-8 pl-4">
-                    <h3 className="font-serif text-xl sm:text-3xl font-normal text-white text-right tracking-tight drop-shadow-md">
-                      {bottomRightCard.title}
-                    </h3>
-                  </div>
+                  {bottomRightCard.showText && bottomRightCard.title && (
+                    <div className="absolute inset-0 bg-gradient-to-l from-black/55 via-black/15 to-transparent flex items-center justify-end pr-5 sm:pr-8 pl-4">
+                      <h3 className="font-serif text-xl sm:text-3xl font-normal text-white text-right tracking-tight drop-shadow-md">
+                        {bottomRightCard.title}
+                      </h3>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -871,14 +928,16 @@ export default function HomeView() {
                   >
                     <img
                       src={ad.image}
-                      alt={ad.title}
+                      alt={ad.title || 'SMOL Design'}
                       className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
                     />
-                    <div className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-[#78182E]/75 via-[#78182E]/25 to-transparent flex items-end justify-center p-2.5 sm:p-4">
-                      <h4 className="font-serif text-sm sm:text-xl font-normal text-white text-center leading-tight tracking-wide drop-shadow-sm">
-                        {ad.title}
-                      </h4>
-                    </div>
+                    {bannerShowsText(ad, true) && ad.title && (
+                      <div className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-[#78182E]/75 via-[#78182E]/25 to-transparent flex items-end justify-center p-2.5 sm:p-4">
+                        <h4 className="font-serif text-sm sm:text-xl font-normal text-white text-center leading-tight tracking-wide drop-shadow-sm">
+                          {ad.title}
+                        </h4>
+                      </div>
+                    )}
                   </div>
                 ))}
             </div>
@@ -896,14 +955,16 @@ export default function HomeView() {
                   >
                     <img
                       src={ad.image}
-                      alt={ad.title}
+                      alt={ad.title || 'SMOL Design'}
                       className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
                     />
-                    <div className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-[#78182E]/75 via-[#78182E]/25 to-transparent flex items-end justify-center p-2.5 sm:p-4">
-                      <h4 className="font-serif text-sm sm:text-xl font-normal text-white text-center leading-tight tracking-wide drop-shadow-sm">
-                        {ad.title}
-                      </h4>
-                    </div>
+                    {bannerShowsText(ad, true) && ad.title && (
+                      <div className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-[#78182E]/75 via-[#78182E]/25 to-transparent flex items-end justify-center p-2.5 sm:p-4">
+                        <h4 className="font-serif text-sm sm:text-xl font-normal text-white text-center leading-tight tracking-wide drop-shadow-sm">
+                          {ad.title}
+                        </h4>
+                      </div>
+                    )}
                   </div>
                 ))}
             </div>
@@ -1376,68 +1437,74 @@ export default function HomeView() {
                   >
                     <img
                       src={item.image}
-                      alt={item.title}
+                      alt={item.title || 'Favorite Design'}
                       className="w-full h-full object-cover"
                     />
 
-                    {/* Subtle dark gradient for legibility on active card */}
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/35 pointer-events-none" />
+                    {/* Subtle dark gradient only when Image + Text mode is active */}
+                    {item.showText && (
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/35 pointer-events-none" />
+                    )}
 
-                    {/* Active Center Card UI: Top caption + Bottom product pills + Progress bars */}
+                    {/* Active Center Card UI */}
                     {isCenter && (
                       <>
-                        <div className="absolute top-3 left-3 right-3 flex items-center justify-between text-white/95 text-[10px] sm:text-xs font-medium drop-shadow">
-                          <span className="truncate pr-2">
-                            {item.subtitle || item.title}
-                          </span>
-                          <span className="px-2 py-0.5 rounded-full bg-black/45 backdrop-blur-xs text-[9px] uppercase tracking-wider shrink-0">
-                            {item.badge || 'SMOL'}
-                          </span>
-                        </div>
+                        {item.showText && (
+                          <div className="absolute top-3 left-3 right-3 flex items-center justify-between text-white/95 text-[10px] sm:text-xs font-medium drop-shadow">
+                            <span className="truncate pr-2">
+                              {item.subtitle || item.title}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full bg-black/45 backdrop-blur-xs text-[9px] uppercase tracking-wider shrink-0">
+                              {item.badge || 'SMOL'}
+                            </span>
+                          </div>
+                        )}
 
                         <div className="absolute bottom-3 left-2.5 right-2.5 space-y-2.5">
-                          {/* Mini Product Pills */}
-                          <div className="grid grid-cols-2 gap-1.5">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                openFavoriteTarget(item);
-                              }}
-                              className="flex items-center gap-1.5 bg-black/65 hover:bg-black/80 backdrop-blur-md text-white rounded-lg p-1.5 text-left border border-white/15 transition"
-                            >
-                              <img
-                                src={item.image}
-                                alt={item.title}
-                                className="w-7 h-7 sm:w-8 sm:h-8 rounded object-cover shrink-0"
-                              />
-                              <span className="text-[9px] sm:text-[10px] font-medium leading-tight line-clamp-2 flex-1">
-                                {item.title}
-                              </span>
-                              <ChevronRight className="w-3.5 h-3.5 text-white/80 shrink-0" />
-                            </button>
-
-                            {nextItem && (
+                          {/* Mini Product Pills (only when Image + Text mode is enabled) */}
+                          {item.showText && (
+                            <div className="grid grid-cols-2 gap-1.5">
                               <button
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  openFavoriteTarget(nextItem);
+                                  openFavoriteTarget(item);
                                 }}
                                 className="flex items-center gap-1.5 bg-black/65 hover:bg-black/80 backdrop-blur-md text-white rounded-lg p-1.5 text-left border border-white/15 transition"
                               >
                                 <img
-                                  src={nextItem.image}
-                                  alt={nextItem.title}
+                                  src={item.image}
+                                  alt={item.title}
                                   className="w-7 h-7 sm:w-8 sm:h-8 rounded object-cover shrink-0"
                                 />
                                 <span className="text-[9px] sm:text-[10px] font-medium leading-tight line-clamp-2 flex-1">
-                                  {nextItem.title}
+                                  {item.title}
                                 </span>
                                 <ChevronRight className="w-3.5 h-3.5 text-white/80 shrink-0" />
                               </button>
-                            )}
-                          </div>
+
+                              {nextItem && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    openFavoriteTarget(nextItem);
+                                  }}
+                                  className="flex items-center gap-1.5 bg-black/65 hover:bg-black/80 backdrop-blur-md text-white rounded-lg p-1.5 text-left border border-white/15 transition"
+                                >
+                                  <img
+                                    src={nextItem.image}
+                                    alt={nextItem.title}
+                                    className="w-7 h-7 sm:w-8 sm:h-8 rounded object-cover shrink-0"
+                                  />
+                                  <span className="text-[9px] sm:text-[10px] font-medium leading-tight line-clamp-2 flex-1">
+                                    {nextItem.title}
+                                  </span>
+                                  <ChevronRight className="w-3.5 h-3.5 text-white/80 shrink-0" />
+                                </button>
+                              )}
+                            </div>
+                          )}
 
                           {/* Story-style Progress Bars */}
                           <div className="flex items-center gap-1.5 px-1">
@@ -1794,51 +1861,65 @@ export default function HomeView() {
         </div>
       </section>
 
-      {/* 8. HALF-IMAGE, HALF-TEXT SPLIT BANNER (Right before Footer — Deep Emerald Contrast Panel) */}
-      {innerCircleBanner && (
-        <section className="w-full grid grid-cols-1 md:grid-cols-2 md:h-[260px] lg:h-[290px] border-t border-[#E6E1DA] overflow-hidden">
-          {/* Left Half: Edge-to-Edge Banner Image */}
-          <div className="relative h-[155px] sm:h-[200px] md:h-full bg-[#1D1B1A] overflow-hidden">
-            <img
-              src={innerCircleBanner.image}
-              alt={innerCircleBanner.title}
-              className="w-full h-full object-cover object-[center_78%]"
-            />
-          </div>
+      {/* 8. PRE-FOOTER BANNER (2-option mode: Split Image + Emerald Text Panel OR Full-Width Image Only) */}
+      {innerCircleBanner &&
+        (bannerShowsText(innerCircleBanner, true) ? (
+          <section className="w-full grid grid-cols-1 md:grid-cols-2 md:h-[260px] lg:h-[290px] border-t border-[#E6E1DA] overflow-hidden">
+            {/* Left Half: Edge-to-Edge Banner Image */}
+            <div className="relative h-[155px] sm:h-[200px] md:h-full bg-[#1D1B1A] overflow-hidden">
+              <img
+                src={innerCircleBanner.image}
+                alt={innerCircleBanner.title || 'SMOL'}
+                className="w-full h-full object-cover object-[center_78%]"
+              />
+            </div>
 
-          {/* Right Half: Solid Deep Emerald Panel (#163029) with Crisp Porcelain Text & Burgundy/Porcelain CTA */}
-          <div className="bg-[#163029] text-[#FAF9F7] flex items-center px-5 sm:px-10 lg:px-14 py-6 sm:py-8 md:py-0">
-            <div className="w-full max-w-md space-y-2.5 sm:space-y-3">
-              {innerCircleBanner.badge && (
-                <span className="text-[9px] sm:text-[10px] uppercase tracking-[0.24em] font-medium text-[#C5A25D] block">
-                  {innerCircleBanner.badge}
-                </span>
-              )}
+            {/* Right Half: Solid Deep Emerald Panel (#163029) with Crisp Porcelain Text & Burgundy/Porcelain CTA */}
+            <div className="bg-[#163029] text-[#FAF9F7] flex items-center px-5 sm:px-10 lg:px-14 py-6 sm:py-8 md:py-0">
+              <div className="w-full max-w-md space-y-2.5 sm:space-y-3">
+                {innerCircleBanner.badge && (
+                  <span className="text-[9px] sm:text-[10px] uppercase tracking-[0.24em] font-medium text-[#C5A25D] block">
+                    {innerCircleBanner.badge}
+                  </span>
+                )}
 
-              <h2 className="font-serif text-2xl sm:text-3xl lg:text-4xl font-normal text-[#FAF9F7] leading-[1.08] tracking-tight">
-                {innerCircleBanner.title}
-              </h2>
+                {innerCircleBanner.title && (
+                  <h2 className="font-serif text-2xl sm:text-3xl lg:text-4xl font-normal text-[#FAF9F7] leading-[1.08] tracking-tight">
+                    {innerCircleBanner.title}
+                  </h2>
+                )}
 
-              {innerCircleBanner.subtitle && (
-                <p className="text-[11px] sm:text-xs text-[#FAF9F7]/80 leading-relaxed">
-                  {innerCircleBanner.subtitle}
-                </p>
-              )}
+                {innerCircleBanner.subtitle && (
+                  <p className="text-[11px] sm:text-xs text-[#FAF9F7]/80 leading-relaxed">
+                    {innerCircleBanner.subtitle}
+                  </p>
+                )}
 
-              <div className="pt-2">
-                <button
-                  type="button"
-                  onClick={() => setActiveCategory(innerCircleBanner.target_category || 'rings')}
-                  className="inline-flex items-center gap-2 px-6 py-2.5 bg-[#FAF9F7] hover:bg-white text-[#163029] text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.2em] transition active:scale-95 shadow-sm"
-                >
-                  <span>{innerCircleBanner.cta || 'Shop Now'}</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setActiveCategory(innerCircleBanner.target_category || 'rings')}
+                    className="inline-flex items-center gap-2 px-6 py-2.5 bg-[#FAF9F7] hover:bg-white text-[#163029] text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.2em] transition active:scale-95 shadow-sm"
+                  >
+                    <span>{innerCircleBanner.cta || 'Shop Now'}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
-        </section>
-      )}
+          </section>
+        ) : (
+          <section
+            onClick={() => setActiveCategory(innerCircleBanner.target_category || 'rings')}
+            className="w-full border-t border-[#E6E1DA] overflow-hidden cursor-pointer bg-white"
+          >
+            <img
+              src={innerCircleBanner.image}
+              alt={innerCircleBanner.title || 'SMOL'}
+              className="w-full h-auto block"
+            />
+          </section>
+        ))}
     </div>
   );
 }

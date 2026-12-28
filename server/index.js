@@ -637,7 +637,7 @@ app.get('/api/banners', async (req, res) => {
 app.put('/api/banners/:id', requireAdmin, async (req, res) => {
   try {
     const { id } = req.params;
-    const { title, subtitle, cta, image, target_category, badge, sort_order, is_active } = req.body;
+    const { title, subtitle, cta, image, target_category, badge, sort_order, is_active, show_text } = req.body;
 
     if (image !== undefined && !String(image).trim()) {
       return res.status(400).json({ error: 'Banner image or video URL cannot be empty' });
@@ -652,7 +652,8 @@ app.put('/api/banners/:id', requireAdmin, async (req, res) => {
            target_category = COALESCE(?, target_category),
            badge = COALESCE(?, badge),
            sort_order = COALESCE(?, sort_order),
-           is_active = COALESCE(?, is_active)
+           is_active = COALESCE(?, is_active),
+           show_text = COALESCE(?, show_text)
        WHERE id = ?`,
       [
         title,
@@ -663,6 +664,7 @@ app.put('/api/banners/:id', requireAdmin, async (req, res) => {
         badge,
         sort_order !== undefined ? toFiniteInt(sort_order, 0) : null,
         is_active !== undefined ? (Number(is_active) === 0 || is_active === false ? 0 : 1) : null,
+        show_text !== undefined ? (Number(show_text) === 0 || show_text === false ? 0 : 1) : null,
         id,
       ]
     );
@@ -677,22 +679,31 @@ app.put('/api/banners/:id', requireAdmin, async (req, res) => {
 
 app.post('/api/banners', requireAdmin, async (req, res) => {
   try {
-    const { type, title, subtitle, cta, image, target_category, badge, sort_order, is_active } = req.body;
-    const id = `${type || 'hero'}-${Date.now()}`;
+    const { type, title, subtitle, cta, image, target_category, badge, sort_order, is_active, show_text } = req.body;
+    const bannerType = type || 'hero';
+    const id = `${bannerType}-${Date.now()}`;
+    const defaultShowText = bannerType === 'hero' || bannerType === 'category_banner' ? 0 : 1;
+    const resolvedShowText =
+      show_text !== undefined
+        ? Number(show_text) === 0 || show_text === false
+          ? 0
+          : 1
+        : defaultShowText;
     await run(
-      `INSERT INTO banners (id, type, title, subtitle, cta, image, target_category, badge, sort_order, is_active)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO banners (id, type, title, subtitle, cta, image, target_category, badge, sort_order, is_active, show_text)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
-        type || 'hero',
-        title || 'New Banner',
-        subtitle || '',
-        cta || 'Shop Now',
+        bannerType,
+        title !== undefined ? String(title) : '',
+        subtitle !== undefined ? String(subtitle) : '',
+        cta !== undefined ? String(cta) : '',
         image || '/assets/banner-hero-retina.jpg',
         target_category || 'rings',
-        badge || '',
+        badge !== undefined ? String(badge) : '',
         parseInt(sort_order || 1, 10),
         is_active !== undefined ? (is_active ? 1 : 0) : 1,
+        resolvedShowText,
       ]
     );
     const created = await get('SELECT * FROM banners WHERE id = ?', [id]);
